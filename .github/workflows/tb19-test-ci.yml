@@ -1,0 +1,24 @@
+name: TB19 Test Candidate CI
+on:
+  push:
+    branches: [tb19-contact-repair]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/verify_tb18_2_contact_routing.py
+      - run: python tools/verify_tb19_attempt_repair.py
+      - run: python tools/verify_repo.py --repo-root .
+      - run: python tools/build_release.py --repo-root .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TB19-test-candidate
+          path: dist/v0.5.12-prebuild.1/*
+          if-no-files-found: error

@@ -1,10 +1,10 @@
-# Raycast Guide — v0.5.10 TB18
+# Raycast Guide — v0.5.12 TB19
 
 TB18 retains the TB17 Raycast transport, Protocol 21 alignment split, managed action gates, and recovery behavior. TB18 keeps Protocol 21 and existing integrity safeguards while validating compatibility marker metadata directly from Avatar Parameter Drivers.
 
 ## Before testing Raycasts on an older avatar
 
-Run **MIGRATE / VALIDATE AVATAR FOR PROTOCOL 20** or **Safe Repair All** first. TB18 repairs the compatibility marker itself and installs the periodic `SoY_UnityMarkerBeacon`.
+Run **MIGRATE / VALIDATE AVATAR FOR PROTOCOL 21** or **Safe Repair All** first. TB18 repairs the compatibility marker itself and installs the periodic `SoY_UnityMarkerBeacon`.
 
 ## Direct Impact
 
@@ -55,6 +55,6 @@ Raycast-generated actions still emit the normal Stories Contact bus. `Sword`, `W
 
 ## TB18 marker beacon retained
 
-The marker layer periodically alternates the local unsynced `SoY_UnityMarkerBeacon` between encoded values 117/118. This is compatibility telemetry only; it does not authorize a Raycast or gameplay action.
+The marker layer periodically alternates the local unsynced `SoY_UnityMarkerBeacon` between encoded values 121/122. This is compatibility telemetry only; it does not authorize a Raycast or gameplay action.
 
 TB18.2 only changes incoming contact receiver provenance. VRCRaycast parameters and state transitions are unchanged.

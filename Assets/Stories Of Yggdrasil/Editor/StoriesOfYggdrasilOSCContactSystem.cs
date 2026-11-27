@@ -30,9 +30,9 @@ namespace StoriesOfYggdrasil.OSC
     /// </summary>
     public sealed class StoriesOfYggdrasilOSCContactSystem : EditorWindow
     {
-        private const string Version = "0.5.11";
-        private const string BuildNumber = "TB18.2";
-        private const string BuildLabel = "Test Build 18.2 — Isolated Contact Provenance";
+        private const string Version = "0.5.12";
+        private const string BuildNumber = "TB19";
+        private const string BuildLabel = "Test Build 19 — Isolated Contact Provenance and Attempt Repair";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
         private const string MovementLockParameter = "SoY_MovementLocked";
@@ -10761,6 +10761,245 @@ namespace StoriesOfYggdrasil.OSC
                 .ToArray();
         }
 
+        // TB19: explicit selection-only repair. Do not rebuild FX, menus, clips,
+        // constraints, sender objects or any existing receiver.
+        private static readonly string[] Tb19NativeAttackTags = { TagWeak, TagAverage, TagStrong, TagCritical };
+        private static readonly string[] Tb19AttemptParameters = {
+            PvpAttemptWeakParameter, PvpAttemptAverageParameter, PvpAttemptStrongParameter, PvpAttemptCriticalParameter
+        };
+
+        private static bool Tb19NativeTier(Component sender, out AttackTier tier)
+        {
+            tier = AttackTier.Average;
+            var tags = new HashSet<string>(ReadCollisionTags(sender), StringComparer.Ordinal);
+            return tags.Count(tag => Tb19NativeAttackTags.Contains(tag)) == 1
+                && !tags.Any(tag => ExternalDamageContactTags.Contains(tag))
+                && TryGetAttackTier(tags, out tier);
+        }
+
+        private bool Tb19WithinAvatar(Transform t)
+        {
+            return avatarRoot != null && t != null &&
+                (t == avatarRoot.transform || t.IsChildOf(avatarRoot.transform));
+        }
+
+        private IEnumerable<Component> Tb19AncestorAttempts(Transform t, Type receiverType)
+        {
+            while (Tb19WithinAvatar(t))
+            {
+                foreach (var receiver in t.GetComponents(receiverType).Cast<Component>())
+                    if (Tb19AttemptParameters.Contains(ReadStringMember(receiver, "parameter", "Parameter")))
+                        yield return receiver;
+                if (t == avatarRoot.transform) yield break;
+                t = t.parent;
+            }
+        }
+
+        private bool Tb19AttemptParameterReady(string parameter)
+        {
+            if (fxController == null || expressionParameters == null) return false;
+            var animator = fxController.parameters.Where(p => p.name == parameter).ToArray();
+            var expression = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>())
+                .Where(p => p != null && p.name == parameter).ToArray();
+            return animator.Length == 1 && animator[0].type == AnimatorControllerParameterType.Bool
+                && !animator[0].defaultBool
+                && expression.Length == 1 && expression[0].valueType == VRCExpressionParameters.ValueType.Bool
+                && !expression[0].networkSynced && !expression[0].saved
+                && Mathf.Approximately(expression[0].defaultValue, 0f);
+        }
+
+        private static bool Tb19AttemptFlagsValid(Component r, string parameter)
+        {
+            return r is Behaviour behaviour && behaviour.enabled
+                && ReadStringMember(r, "parameter", "Parameter") == parameter
+                && Equals(ReadMember(r, "allowSelf", "AllowSelf"), false)
+                && Equals(ReadMember(r, "allowOthers", "AllowOthers"), true)
+                && Equals(ReadMember(r, "localOnly", "LocalOnly"), true)
+                && ReadStringMember(r, "receiverType", "ReceiverType") == "OnEnter"
+                && new HashSet<string>(ReadCollisionTags(r), StringComparer.Ordinal).SetEquals(PvpRemoteBodyTags);
+        }
+
+        private void Tb19AppendAttemptAudit(StringBuilder report, Type senderType, Type receiverType)
+        {
+            report.AppendLine();
+            report.AppendLine("TB19 ATTACK ATTRIBUTION (read-only; includes inactive objects)");
+            foreach (var sender in avatarRoot.GetComponentsInChildren(senderType, true).Cast<Component>())
+            {
+                AttackTier tier;
+                if (!Tb19NativeTier(sender, out tier)) continue;
+                var parameter = PvpAttemptParameterForTier(tier);
+                var candidates = Tb19AncestorAttempts(sender.transform, receiverType).ToArray();
+                var matching = candidates.Where(r => ReadStringMember(r, "parameter", "Parameter") == parameter).ToArray();
+                var location = GetHierarchyPath(sender.transform);
+                var status = candidates.Length == 0 ? "MISSING"
+                    : matching.Length != 1 || candidates.Length != 1 ? "AMBIGUOUS / WRONG TIER"
+                    : !Tb19AttemptFlagsValid(matching[0], parameter) ? "FLAGS / TAGS INVALID"
+                    : "PRESENT (geometry and animation timing require review)";
+                report.AppendLine("- " + location + " => " + parameter + ": " + status);
+                if (!Tb19AttemptParameterReady(parameter))
+                    report.AppendLine("    PARAMETER ERROR: expected exactly one local, unsaved, default-false Bool in FX and Expressions.");
+                foreach (var receiver in candidates)
+                    report.AppendLine("    candidate: " + GetHierarchyPath(receiver.transform) + " / " + ReadStringMember(receiver, "parameter", "Parameter"));
+            }
+            report.AppendLine("Body tags are proximity evidence only; no physical identity or world-instance guarantee.");
+        }
+
+        private static string[][] Tb19GeometryFields()
+        {
+            return new[] {
+                new[] {"rootTransform", "RootTransform"}, new[] {"shapeType", "ShapeType"},
+                new[] {"radius", "Radius"}, new[] {"height", "Height"}, new[] {"size", "Size"},
+                new[] {"position", "Position"}, new[] {"rotation", "Rotation"}
+            };
+        }
+
+        private static bool Tb19GeometryEqual(Component sender, Component receiver)
+        {
+            foreach (var names in Tb19GeometryFields())
+            {
+                var a = ReadMember(sender, names);
+                var b = ReadMember(receiver, names);
+                if (names[0] == "shapeType")
+                {
+                    if (a == null || b == null || a.ToString() != b.ToString()) return false;
+                }
+                else if (!Equals(a, b)) return false;
+            }
+            return true;
+        }
+
+        private Component Tb19AddAttempt(Component sender, Type receiverType, string parameter)
+        {
+            // Add to the exact sender object, so GameObject activation follows the
+            // existing Ally/Enemy animation. Never add or edit a constraint.
+            var receiver = Undo.AddComponent(sender.gameObject, receiverType);
+            if (receiver == null) throw new InvalidOperationException("SDK could not add Contact Receiver.");
+            Undo.RecordObject(receiver, "TB19 Configure Attempt Receiver");
+            foreach (var names in Tb19GeometryFields())
+            {
+                var member = FindMember(sender.GetType(), names);
+                var targetMember = FindMember(receiver.GetType(), names);
+                if (member == null || targetMember == null)
+                {
+                    if (names[0] == "size" && member == null && targetMember == null
+                        && ReadStringMember(sender, "shapeType", "ShapeType") != "Box") continue;
+                    throw new InvalidOperationException("SDK geometry field unavailable: " + names[0]);
+                }
+                if (!WriteMember(receiver, ReadMember(sender, names), names))
+                    throw new InvalidOperationException("SDK geometry copy failed: " + names[0]);
+            }
+            SetCollisionTags(receiver, PvpRemoteBodyTags);
+            SetBoolMember(receiver, false, "allowSelf", "AllowSelf");
+            SetBoolMember(receiver, true, "allowOthers", "AllowOthers");
+            SetBoolMember(receiver, true, "localOnly", "LocalOnly");
+            SetStringMember(receiver, parameter, "parameter", "Parameter");
+            SetEnumMember(receiver, "OnEnter", "receiverType", "ReceiverType");
+            SetFloatMember(receiver, 1f, "value", "Value");
+            SetFloatMember(receiver, 0f, "minVelocity", "MinVelocity");
+            FinishContact(receiver);
+            if (!Tb19GeometryEqual(sender, receiver) || !Tb19AttemptFlagsValid(receiver, parameter)
+                || !Equals(ReadMember(receiver, "value", "Value"), 1f)
+                || !Equals(ReadMember(receiver, "minVelocity", "MinVelocity"), 0f))
+                throw new InvalidOperationException("SDK receiver read-back did not match requested configuration.");
+            return receiver;
+        }
+
+        private void Tb19RepairSelectedAttemptGroup()
+        {
+            var senderType = FindType(SenderTypeName);
+            var receiverType = FindType(ReceiverTypeName);
+            var selected = Selection.activeGameObject;
+            if (avatarRoot == null || selected == null || senderType == null || receiverType == null
+                || EditorUtility.IsPersistent(selected) || !Tb19WithinAvatar(selected.transform))
+            {
+                Log("TB19 HOLD: select a scene attack group beneath the configured avatar.");
+                return;
+            }
+            var group = selected.transform;
+            if (group.name.StartsWith("[SoY Attack Ally] ", StringComparison.Ordinal)
+                || group.name.StartsWith("[SoY Attack Enemy] ", StringComparison.Ordinal))
+                group = group.parent;
+            if (group == null || group == avatarRoot.transform || !Tb19WithinAvatar(group))
+            {
+                Log("TB19 HOLD: select an attack group, not the avatar root.");
+                return;
+            }
+
+            var senders = group.GetComponentsInChildren(senderType, true).Cast<Component>().ToArray();
+            AttackTier tier;
+            if (senders.Length == 0 || senders.Length > 2 || !Tb19NativeTier(senders[0], out tier))
+            {
+                Log("TB19 HOLD: selection is not a recognizable single-tier Stories attack group.");
+                return;
+            }
+            var tierText = tier.ToString();
+            var parameter = PvpAttemptParameterForTier(tier);
+            if (senders.Length == 1)
+            {
+                if (group.name != "Stories Attack - " + tierText || senders[0].transform != group)
+                {
+                    Log("TB19 HOLD: legacy single sender is not on the exact Stories attack host.");
+                    return;
+                }
+            }
+            else
+            {
+                var ally = senders.Where(c => c.transform.parent == group && c.name == "[SoY Attack Ally] " + tierText).ToArray();
+                var enemy = senders.Where(c => c.transform.parent == group && c.name == "[SoY Attack Enemy] " + tierText).ToArray();
+                if (ally.Length != 1 || enemy.Length != 1
+                    || !ReadCollisionTags(ally[0]).Contains(CasterAllyTag) || ReadCollisionTags(ally[0]).Contains(CasterEnemyTag)
+                    || !ReadCollisionTags(enemy[0]).Contains(CasterEnemyTag) || ReadCollisionTags(enemy[0]).Contains(CasterAllyTag)
+                    || ally[0].gameObject.activeSelf == enemy[0].gameObject.activeSelf)
+                {
+                    Log("TB19 HOLD: aligned pair is ambiguous or both branches have the same activation state.");
+                    return;
+                }
+            }
+
+            foreach (var sender in senders)
+            {
+                AttackTier current;
+                var root = ReadMember(sender, "rootTransform", "RootTransform") as Transform;
+                if (!Tb19NativeTier(sender, out current) || current != tier
+                    || !(sender is Behaviour b) || !b.enabled
+                    || (root != null && !Tb19WithinAvatar(root))
+                    || !Equals(ReadMember(sender, "localOnly", "LocalOnly"), false)
+                    || Tb19AncestorAttempts(sender.transform, receiverType).Any())
+                {
+                    Log("TB19 HOLD: sender is disabled, incompatible, externally rooted, or already has an attempt receiver.");
+                    return;
+                }
+            }
+            if (group.GetComponentsInChildren(receiverType, true).Cast<Component>().Any(r =>
+                    Tb19AttemptParameters.Contains(ReadStringMember(r, "parameter", "Parameter")))
+                || !Tb19AttemptParameterReady(parameter))
+            {
+                Log("TB19 HOLD: existing attempt receiver or invalid FX/Expression Bool. Inspect the read-only report first.");
+                return;
+            }
+            if (!EditorUtility.DisplayDialog("TB19 — Add missing attempt receivers",
+                "Add " + senders.Length + " local-only receiver(s) to the existing sender objects?\n\n"
+                + "No FX, menus, existing Contacts or animation assets will be changed. "
+                + "If a custom animation toggles sender components independently of their GameObjects, review timing manually. "
+                + "Use Undo if the result is not suitable.", "Add Receivers", "Cancel")) return;
+
+            Undo.IncrementCurrentGroup();
+            var undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("TB19 Add Missing Attack Attempt Receivers");
+            try
+            {
+                foreach (var sender in senders) Tb19AddAttempt(sender, receiverType, parameter);
+                Undo.CollapseUndoOperations(undoGroup);
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(group.gameObject.scene);
+                Log("TB19 added " + senders.Length + " attempt receiver(s) for " + parameter + ". Run the read-only report and test both alignments.");
+            }
+            catch (Exception ex)
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                Log("TB19 repair rolled back: " + ex.Message);
+            }
+        }
+
         private string BuildContactProvenanceReport()
         {
             if (avatarRoot == null)
@@ -10807,6 +11046,7 @@ namespace StoriesOfYggdrasil.OSC
                         report.AppendLine("    WARNING: external and native Enemy provenance mixed.");
                 }
             }
+            Tb19AppendAttemptAudit(report, senderType, receiverType);
             return report.ToString();
         }
 
@@ -10815,11 +11055,14 @@ namespace StoriesOfYggdrasil.OSC
             DrawHealthSafetyCard();
             BeginCard("Unity / OSC Protocol Marker");
             DrawTagRow("Tool", "v" + Version + " " + BuildNumber, "Current authoring build");
-            DrawTagRow("Protocol", OscProtocolVersion.ToString(), "Required by Desktop v0.8.21-prebuild.2");
+            DrawTagRow("Protocol", OscProtocolVersion.ToString(), "Protocol 21; use the current Desktop test build for paired authority");
             DrawTagRow("Marker", HasCurrentCompatibilityMarkerLayer() ? "✓ Installed" : "✕ Missing", UnityMarkerLayer);
             DrawTagRow("Schema", managedRepairAuditReady && CurrentSchemaIsValid() ? "✓ Valid" : "! Audit / migration required", "Run Avatar Setup → Migrate / Validate");
             EndCard();
             BeginCard("SDK / Contact Diagnostics");
+            EditorGUILayout.HelpBox("TB19: select an existing Stories attack group to add only missing attempt receivers. Existing receivers and FX are not rewritten.", MessageType.Info);
+            if (GUILayout.Button("ADD MISSING ATTEMPT RECEIVERS — SELECTED ATTACK ONLY", GUILayout.Height(28f)))
+                Tb19RepairSelectedAttemptGroup();
             if (GUILayout.Button("COPY READ-ONLY CONTACT PROVENANCE REPORT", GUILayout.Height(28f)))
             {
                 EditorGUIUtility.systemCopyBuffer = BuildContactProvenanceReport();

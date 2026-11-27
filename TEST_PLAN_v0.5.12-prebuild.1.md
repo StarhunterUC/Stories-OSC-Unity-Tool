@@ -1,8 +1,8 @@
-# TB18 Test Plan — Protocol 21
+# TB19 Test Plan — Protocol 21
 
 ## Compile / migration
 - Confirm Unity compiles with the current VRChat Avatars SDK.
-- Confirm header reports TB18 / Protocol 21.
+- Confirm header reports TB19 / Protocol 21.
 - Migrate/Validate an avatar and confirm the 121/122 beacon.
 - Confirm Animator Integrity remains healthy.
 
@@ -46,3 +46,13 @@
 - Desktop prebuild.7+ receives external provenance as external; .6 clients are not compatible with external-only hits.
 - Single- and multi-attacker tests: Sam.py still rejects genuinely ambiguous candidate matches.
 - Confirm spell buses, raycast, helpful items, avatar marker, Animator integrity and preexisting menu functionality remain unaffected.
+
+## TB19 targeted repair
+- Work on a duplicated avatar scene; record FX, expression and custom assets before repair.
+- Missing legacy single sender: confirm only one receiver is added with same root/shape/position/rotation and local-only remote-body flags.
+- Missing aligned pair: confirm two receivers added on existing sender objects; only active branch receives a Contact.
+- Existing ancestor receiver, wrong tier, mixed aliases, duplicates and missing Bool: confirm no changes.
+- Force SDK read-back mismatch: verify Undo removes all new receivers.
+- Repeat repair: confirm no duplicates. Undo once: confirm all new receivers are removed.
+- Test both alignments, disabled attack windows, custom VRCFury activation and non-humanoid NPCs; record timing mismatches.
+- Compare FX/menus/expression assets before/after; unchanged by selected repair.
