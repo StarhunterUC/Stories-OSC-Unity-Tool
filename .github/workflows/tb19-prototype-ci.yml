@@ -17,3 +17,17 @@ jobs:
       - run: python tools/verify_tb19_technick_prototype.py
       - run: python tools/verify_tb19_feature_publisher.py
       - run: python tools/verify_tb18_2_contact_routing.py
+      - name: Assemble experimental Unity source
+        run: |
+          mkdir -p tb19-test
+          cp -r Assets contracts registries tb19-test/
+          cp TB19_DEVELOPMENT_PLAN.md TB19_TEST_CHECKLIST.md tb19-test/
+          zip -qr TB19-Unity-DEV-TEST.zip tb19-test
+          sha256sum TB19-Unity-DEV-TEST.zip > TB19-Unity-DEV-TEST.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TB19-Unity-DEV-TEST
+          path: |
+            TB19-Unity-DEV-TEST.zip
+            TB19-Unity-DEV-TEST.zip.sha256
+          retention-days: 14
