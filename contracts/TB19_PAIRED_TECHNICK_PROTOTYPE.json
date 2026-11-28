@@ -1,0 +1,33 @@
+{
+  "phase": "V prototype",
+  "protocol": 21,
+  "requires_server_handshake": 11,
+  "authoring_only": true,
+  "ids": [
+    1,
+    42
+  ],
+  "names": {
+    "1": "1000 Needles",
+    "42": "First Aid"
+  },
+  "local_guard_ids_excluded": [
+    24,
+    25,
+    36,
+    39,
+    47,
+    64
+  ],
+  "attempt_parameter": "SoY_PairedTechnickAttempt_{id}",
+  "receipt_parameter": "SoY_PairedTechnickReceipt_{id}",
+  "contact_tag": "SoY TB19 Technick {id}",
+  "local_only": true,
+  "allow_self": false,
+  "receiver_type": "OnEnter",
+  "synced": false,
+  "saved": false,
+  "default": false,
+  "raycasts_supported": false,
+  "authority": "server only"
+}

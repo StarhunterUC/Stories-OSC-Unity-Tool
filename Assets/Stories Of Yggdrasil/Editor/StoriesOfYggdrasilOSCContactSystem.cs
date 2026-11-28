@@ -9854,6 +9854,7 @@ namespace StoriesOfYggdrasil.OSC
                     Undo.RecordObject(sender, "TB19 exact spell tag");
                     SetCollisionTags(sender, ReadCollisionTags(sender).Concat(new[] { TB19SpellTag(pair.Key) }).Distinct().ToArray());
                     FinishContact(sender);
+                    RecordTB19ExistingReceiver(sender.gameObject, receiverType, TB19SpellAttempt(pair.Key));
                     ConfigureIncomingReceiverPreservingGeometry(sender.gameObject,
                         new ReceiverMapping(PvpRemoteBodyTags, TB19SpellAttempt(pair.Key), 1f, "OnEnter"), geometry);
                 }
@@ -9861,8 +9862,124 @@ namespace StoriesOfYggdrasil.OSC
                 {
                     var geometry = CaptureContactGeometry(source);
                     foreach (var id in TB19PairedSpellIds)
+                    {
+                        RecordTB19ExistingReceiver(source.gameObject, receiverType, TB19SpellReceipt(id));
                         ConfigureIncomingReceiverPreservingGeometry(source.gameObject,
                             new ReceiverMapping(TB19SpellTag(id), TB19SpellReceipt(id), 1f, "OnEnter"), geometry);
+                    }
+                }
+                EditorUtility.SetDirty(fxController);
+                EditorUtility.SetDirty(expressionParameters);
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(group);
+                Log("TB19 prototype authored " + senders.Count + " caster volumes and " + incoming.Length +
+                    " incoming bus host(s). No server actions enabled. Rerun after ordinary sender/bus repair; raycasts excluded.");
+            }
+            catch (Exception error)
+            {
+                Undo.RevertAllDownToGroup(group);
+                Log("TB19 authoring rolled back: " + error.Message);
+                throw;
+            }
+        }
+
+        // Local Guard stances are not physical paired Technicks.
+        private static readonly int[] TB19PairedTechnickIds = { 1, 42 };
+        private static string TB19TechnickAttempt(int id) { return "SoY_PairedTechnickAttempt_" + id; }
+        private static string TB19TechnickReceipt(int id) { return "SoY_PairedTechnickReceipt_" + id; }
+        private static string TB19TechnickTag(int id) { return "SoY TB19 Technick " + id; }
+
+        private void RecordTB19ExistingReceiver(GameObject host, Type receiverType, string parameter)
+        {
+            foreach (var receiver in host.GetComponents(receiverType).Cast<Component>()
+                .Where(c => ReadStringMember(c, "parameter", "Parameter") == parameter))
+                Undo.RecordObject(receiver, "TB19 existing receiver");
+        }
+
+        private void AuthorTB19TechnickContacts()
+        {
+            if (avatarRoot == null || fxController == null || expressionParameters == null || !ContactTypesAvailable())
+            {
+                EditorUtility.DisplayDialog("TB19 Technick contact prototype", "Assign Avatar Root, FX and Expression Parameters first.", "OK");
+                return;
+            }
+            if (!EditorUtility.DisplayDialog("TB19 experimental contact authoring",
+                "Use a duplicated avatar/project only. Adds local unsynced physical evidence to existing managed direct Technick senders and incoming Technick bus receivers. Does not rebuild FX layers, authorize gameplay, or migrate raycasts. Continue?", "Author prototype", "Cancel"))
+                return;
+            if (!EnsureSafeFxCopy(true)) return;
+            var senderType = FindType(SenderTypeName);
+            var receiverType = FindType(ReceiverTypeName);
+            var allowed = new HashSet<int>(TB19PairedTechnickIds);
+            var senders = new List<KeyValuePair<int, Component>>();
+            foreach (var pair in GetManagedActionContactHosts(ActionAnimationKind.Technick))
+            {
+                if (!allowed.Contains(pair.Key)) continue;
+                foreach (var host in pair.Value)
+                {
+                    foreach (Transform child in host.transform)
+                    {
+                        if (!child.name.StartsWith("[SoY Technick Ally] ", StringComparison.Ordinal) &&
+                            !child.name.StartsWith("[SoY Technick Enemy] ", StringComparison.Ordinal)) continue;
+                        foreach (var sender in child.GetComponents(senderType).Cast<Component>())
+                        {
+                            var tags = ReadCollisionTags(sender).ToArray();
+                            if (!tags.Contains(TechnickActiveTag)) continue;
+                            var expected = new HashSet<string>(GetActionBusTags(pair.Key, TechnickActiveTag, TechnickBitTagPrefix));
+                            var encoded = new HashSet<string>(tags.Where(t => t == TechnickActiveTag || t.StartsWith(TechnickBitTagPrefix, StringComparison.Ordinal)));
+                            if (!encoded.SetEquals(expected))
+                                throw new InvalidOperationException("Technick sender ID does not match its encoded bus: " + child.name);
+                            if (tags.Distinct().Count() >= 16 && !tags.Contains(TB19TechnickTag(pair.Key)))
+                                throw new InvalidOperationException("Contact tag budget exhausted: " + child.name);
+                            senders.Add(new KeyValuePair<int, Component>(pair.Key, sender));
+                        }
+                    }
+                }
+            }
+            // Only attach receipts to the existing canonical, other-only incoming
+            // Technick volume; copy its authored geometry instead of using UI defaults.
+            var incoming = avatarRoot.GetComponentsInChildren(receiverType, true).Cast<Component>()
+                .Where(c => c.gameObject.name == "Stories Incoming Technick Bus Contacts" &&
+                    ReadStringMember(c, "parameter", "Parameter") == TechnickActiveParameter &&
+                    ReadCollisionTags(c).Contains(TechnickActiveTag))
+                .ToArray();
+            if (senders.Count == 0 && incoming.Length == 0)
+            {
+                Log("TB19: no eligible managed direct Technick senders or canonical incoming bus found.");
+                return;
+            }
+            Undo.IncrementCurrentGroup();
+            var group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("TB19 experimental paired Technick contacts");
+            Undo.RegisterCompleteObjectUndo(fxController, "TB19 local Technick parameters");
+            Undo.RegisterCompleteObjectUndo(expressionParameters, "TB19 local Technick parameters");
+            try
+            {
+                foreach (var id in senders.Select(x => x.Key).Distinct())
+                    EnsureTB19LocalBool(TB19TechnickAttempt(id));
+                if (incoming.Length > 0)
+                    foreach (var id in TB19PairedTechnickIds)
+                        EnsureTB19LocalBool(TB19TechnickReceipt(id));
+
+                foreach (var pair in senders)
+                {
+                    var sender = pair.Value;
+                    var geometry = CaptureContactGeometry(sender);
+                    Undo.RecordObject(sender, "TB19 exact Technick tag");
+                    SetCollisionTags(sender, ReadCollisionTags(sender).Concat(new[] { TB19TechnickTag(pair.Key) }).Distinct().ToArray());
+                    FinishContact(sender);
+                    RecordTB19ExistingReceiver(sender.gameObject, receiverType, TB19TechnickAttempt(pair.Key));
+                    ConfigureIncomingReceiverPreservingGeometry(sender.gameObject,
+                        new ReceiverMapping(PvpRemoteBodyTags, TB19TechnickAttempt(pair.Key), 1f, "OnEnter"), geometry);
+                }
+                foreach (var source in incoming)
+                {
+                    var geometry = CaptureContactGeometry(source);
+                    foreach (var id in TB19PairedTechnickIds)
+                    {
+                        RecordTB19ExistingReceiver(source.gameObject, receiverType, TB19TechnickReceipt(id));
+                        ConfigureIncomingReceiverPreservingGeometry(source.gameObject,
+                            new ReceiverMapping(TB19TechnickTag(id), TB19TechnickReceipt(id), 1f, "OnEnter"), geometry);
+                    }
                 }
                 EditorUtility.SetDirty(fxController);
                 EditorUtility.SetDirty(expressionParameters);
@@ -9943,6 +10060,12 @@ namespace StoriesOfYggdrasil.OSC
         {
             DrawHealthSafetyMini();
             BeginCard("Technick");
+            EditorGUILayout.HelpBox("TB19 developer prototype: 1000 Needles and First Aid only. Guard stances remain local. Use a duplicate avatar; no automatic migration or server gameplay activation.", MessageType.Warning);
+            if (GUILayout.Button("TB19 — Author Experimental Technick Contacts"))
+            {
+                try { AuthorTB19TechnickContacts(); }
+                catch (Exception error) { EditorUtility.DisplayDialog("TB19", error.Message, "OK"); }
+            }
             technickSearch = EditorGUILayout.TextField("Search", technickSearch);
             var rows = GetVisibleTechnickDefinitions();
             if (rows.Length == 0)

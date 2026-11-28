@@ -14,4 +14,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: python tools/verify_tb19_spell_prototype.py
+      - run: python tools/verify_tb19_technick_prototype.py
       - run: python tools/verify_tb18_2_contact_routing.py
