@@ -19,10 +19,12 @@ jobs:
       - run: python tools/verify_tb18_2_contact_routing.py
       - name: Assemble experimental Unity source
         run: |
-          mkdir -p tb19-test
-          cp -r Assets contracts registries tb19-test/
-          cp TB19_DEVELOPMENT_PLAN.md TB19_TEST_CHECKLIST.md tb19-test/
-          zip -qr TB19-Unity-DEV-TEST.zip tb19-test
+          stage="$(mktemp -d "${RUNNER_TEMP}/tb19-package.XXXXXX")"
+          mkdir -p "$stage/tb19-test"
+          cp -r Assets contracts registries "$stage/tb19-test/"
+          cp TB19_DEVELOPMENT_PLAN.md TB19_TEST_CHECKLIST.md "$stage/tb19-test/"
+          (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/TB19-Unity-DEV-TEST.zip" tb19-test)
+          rm -rf -- "$stage"
           sha256sum TB19-Unity-DEV-TEST.zip > TB19-Unity-DEV-TEST.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
