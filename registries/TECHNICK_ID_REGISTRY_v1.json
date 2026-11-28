@@ -2,7 +2,7 @@
   "registry": "TECHNICK_ID_REGISTRY_v1",
   "version": "0.5.9",
   "build_number": "TB3",
-  "count": 99,
+  "count": 107,
   "entries": [
     {
       "id": 1,
@@ -498,6 +498,86 @@
       "id": 99,
       "name": "Wither",
       "description": "Lower one foe's strength."
+    },
+    {
+      "id": 100,
+      "name": "Bloodletting",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Sacrifice 5% current HP (minimum 1 HP remains) to regain modest MP; cannot be repeated to generate free infinite resources. Self-inflicted cost never counts as enemy damage or trigger other on-damage recovery.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
+    },
+    {
+      "id": 101,
+      "name": "Crimson Recall",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Destroy your existing blood-forged weapon constructs and convert their remaining durability into one short-lived finite personal shield. Consumes the normal Technick action.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
+    },
+    {
+      "id": 102,
+      "name": "Pulse Awareness",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Heighten Hematic Sense for one encounter window, improving awareness of approaching living enemies but not revealing identities or bypassing stealth immunity.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
+    },
+    {
+      "id": 103,
+      "name": "Hemostatic Focus",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Spend a Technick action stabilizing your circulation to moderately improve the next eligible restoration effect; expires unused after 15 seconds.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
+    },
+    {
+      "id": 104,
+      "name": "Blood Weapon Mastery",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Passive proficiency for ordinary attacks with licensed temporary blood constructs; does not grant an extra strike, inventory weapon or unrestricted dual-wield.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
+    },
+    {
+      "id": 105,
+      "name": "Crimson Counter",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Prepare one reactive blood-weapon strike against the next eligible melee hit. The reaction requires a separate cooldown and ordinary hit resolution.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
+    },
+    {
+      "id": 106,
+      "name": "Dominion Break",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Attempt to free the caster or an ally from one blood-control restraint after an opposed MAG/RES check. Has no guaranteed effect on stronger magic.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
+    },
+    {
+      "id": 107,
+      "name": "Sovereign Focus",
+      "status": "DESIGN_ONLY",
+      "description": "DESIGN ONLY — Not executable in Sam.py. Temporarily raise the power of contested Blood Control attempts in exchange for increased MP upkeep and reduced free actions; never defeats immunity.",
+      "classes": [
+        "Sanguifex"
+      ],
+      "authoring_only": true
     }
   ]
 }
