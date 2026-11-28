@@ -40,11 +40,11 @@ jobs:
           from pathlib import Path
           p=Path("version.json")
           m=json.loads(p.read_text())
-          assert m["tag"] == "v0.5.12-TB19.2" and m["prerelease"] is True and m["channel"] == "test"
+          assert m["tag"] == "v0.5.12-TB19.3" and m["prerelease"] is True and m["channel"] == "test"
           digest=hashlib.sha256(Path(m["canonical_source_asset"]).read_bytes()).hexdigest()
           m["source_sha256"]=digest
           p.write_text(json.dumps(m,indent=2)+"\n")
-          audit=Path("SOURCE_AUDIT_v0.5.12-TB19.2.json")
+          audit=Path("SOURCE_AUDIT_v0.5.12-TB19.3.json")
           a=json.loads(audit.read_text())
           a["source_sha256"]=digest
           audit.write_text(json.dumps(a,indent=2)+"\n")
@@ -57,8 +57,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          TAG=v0.5.12-TB19.2
+          TAG=v0.5.12-TB19.3
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Refusing to overwrite existing release $TAG"; exit 1
           fi
-          gh release create "$TAG" dist/"$TAG"/* --target "${{ github.sha }}" --title "Stories OSC Unity Tool v0.5.12 TB19.2 — TEST" --notes-file RELEASE_NOTES_v0.5.12-TB19.2.md --prerelease --latest=false
+          gh release create "$TAG" dist/"$TAG"/* --target "${{ github.sha }}" --title "Stories OSC Unity Tool v0.5.12 TB19.3 — TEST" --notes-file RELEASE_NOTES_v0.5.12-TB19.3.md --prerelease --latest=false

@@ -1,0 +1,3 @@
+# Unity v0.5.12 TB19.3 — Test Builds only
+
+Fixes the TB19.2 migration audit rejecting a local OnEnter Bool receiver when the installed SDK does not expose a reflected value field. Inspect reflected and serialized values if present, requiring true/1. If neither exists, accept the documented implicit OnEnter true pulse only after confirming the receiver type; Bool parameter validation, enabled/other-only/local-only, exact tags and geometry checks remain unchanged. Previous TB19.2 core marker may be refreshed in the same migration transaction. Re-run TB19 Migrate / Repair Paired Contacts. No changes to normal combat layers, Desktop, stable or VPS. Static verification is not runtime validation.

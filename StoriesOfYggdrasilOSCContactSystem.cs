@@ -31,8 +31,8 @@ namespace StoriesOfYggdrasil.OSC
     public sealed class StoriesOfYggdrasilOSCContactSystem : EditorWindow
     {
         private const string Version = "0.5.12";
-        private const string BuildNumber = "TB19.2";
-        private const string BuildLabel = "Test Build 19.2 — Extended Combat Authority (Managed Migration)";
+        private const string BuildNumber = "TB19.3";
+        private const string BuildLabel = "Test Build 19.3 — Extended Combat Authority (SDK Receiver Compatibility)";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
         private const string MovementLockParameter = "SoY_MovementLocked";
@@ -10100,6 +10100,39 @@ namespace StoriesOfYggdrasil.OSC
                     "\nRerun the matching TB19 authoring button; duplicate/wrong-type entries require manual review.");
         }
 
+        // OnEnter uses a one-frame true pulse for Bool targets. Some SDKs
+        // have no configurable value member; other layouts may serialize it.
+        private static bool TB19OnEnterValueIsValid(Component receiver, out string description)
+        {
+            description = "unavailable";
+            if (receiver == null || ReadStringMember(receiver, "receiverType", "ReceiverType") != "OnEnter")
+                return false;
+            var value = ReadMember(receiver, "value", "Value");
+            if (value == null)
+            {
+                var serialized = new SerializedObject(receiver);
+                var property = serialized.FindProperty("value") ?? serialized.FindProperty("Value");
+                if (property == null)
+                {
+                    description = "implicit OnEnter true (SDK has no value field)";
+                    return true;
+                }
+                switch (property.propertyType)
+                {
+                    case SerializedPropertyType.Float: value = property.floatValue; break;
+                    case SerializedPropertyType.Integer: value = property.intValue; break;
+                    case SerializedPropertyType.Boolean: value = property.boolValue; break;
+                    default: description = "unsupported serialized type " + property.propertyType; return false;
+                }
+            }
+            description = value.ToString();
+            if (value is bool booleanValue) return booleanValue;
+            if (value is float floatValue) return floatValue == 1f;
+            if (value is double doubleValue) return doubleValue == 1d;
+            if (value is int intValue) return intValue == 1;
+            return false;
+        }
+
         private void ValidateTB19Receiver(Component original, string parameter, IEnumerable<string> tags)
         {
             ValidateTB19Parameter(parameter, false);
@@ -10108,14 +10141,16 @@ namespace StoriesOfYggdrasil.OSC
             if (matches.Length != 1)
                 throw new InvalidOperationException("Missing or duplicate TB19 receiver: " + original.name + " / " + parameter);
             var receiver = matches[0];
+            string valueDescription;
+            var validPulse = TB19OnEnterValueIsValid(receiver, out valueDescription);
             if (!(receiver is Behaviour behaviour) || !behaviour.enabled ||
                 !object.Equals(ReadMember(receiver, "allowSelf", "AllowSelf"), false) ||
                 !object.Equals(ReadMember(receiver, "allowOthers", "AllowOthers"), true) ||
                 !object.Equals(ReadMember(receiver, "localOnly", "LocalOnly"), true) ||
                 ReadStringMember(receiver, "receiverType", "ReceiverType") != "OnEnter" ||
-                !object.Equals(ReadMember(receiver, "value", "Value"), 1f) ||
+                !validPulse ||
                 !new HashSet<string>(ReadCollisionTags(receiver)).SetEquals(tags))
-                throw new InvalidOperationException("Unsafe TB19 receiver settings: " + parameter + "\nHost: " + GetHierarchyPath(receiver.transform) + "\nEnabled=" + (receiver is Behaviour b2 && b2.enabled) + ", allowSelf=" + ReadMember(receiver, "allowSelf", "AllowSelf") + ", allowOthers=" + ReadMember(receiver, "allowOthers", "AllowOthers") + ", localOnly=" + ReadMember(receiver, "localOnly", "LocalOnly") + ", receiverType=" + ReadStringMember(receiver, "receiverType", "ReceiverType") + ", value=" + ReadMember(receiver, "value", "Value"));
+                throw new InvalidOperationException("Unsafe TB19 receiver settings: " + parameter + "\nHost: " + GetHierarchyPath(receiver.transform) + "\nEnabled=" + (receiver is Behaviour b2 && b2.enabled) + ", allowSelf=" + ReadMember(receiver, "allowSelf", "AllowSelf") + ", allowOthers=" + ReadMember(receiver, "allowOthers", "AllowOthers") + ", localOnly=" + ReadMember(receiver, "localOnly", "LocalOnly") + ", receiverType=" + ReadStringMember(receiver, "receiverType", "ReceiverType") + ", value=" + valueDescription);
             var a = CaptureContactGeometry(original);
             var b = CaptureContactGeometry(receiver);
             if (a.Shape != b.Shape || a.RootTransform != b.RootTransform ||
@@ -10250,7 +10285,7 @@ namespace StoriesOfYggdrasil.OSC
                 throw new InvalidOperationException("Assign a saved safe FX copy and Expression Parameters before migration.");
             AuditManagedSystems();
             if (!ManagedSchemaCoreIsValid() ||
-                !(HasCurrentCompatibilityMarkerLayer() || HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1)))
+                !(HasCurrentCompatibilityMarkerLayer() || HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1) || HasCurrentCompatibilityMarkerLayer(2)))
                 throw new InvalidOperationException("Ordinary Protocol 21 schema must validate first. Review the normal managed audit; no TB19 changes made.");
             // Do not invent placement/geometry for an absent ordinary bus.
             var receivers = avatarRoot.GetComponentsInChildren(FindType(ReceiverTypeName), true).Cast<Component>().ToArray();
@@ -10330,7 +10365,7 @@ namespace StoriesOfYggdrasil.OSC
                 throw new InvalidOperationException("Assign a duplicated avatar with saved safe FX and Expression Parameters first.");
             ValidateTB19AssignedAssets();
             AuditManagedSystems();
-            var previousMarker = HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1);
+            var previousMarker = HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1) || HasCurrentCompatibilityMarkerLayer(2);
             if (!ManagedSchemaCoreIsValid() || (!HasCurrentCompatibilityMarkerLayer() && !previousMarker))
                 throw new InvalidOperationException("Normal Protocol 21 schema is invalid. Review the ordinary marker/managed audit before TB19 publication.");
             var spells = AuditTB19DirectContacts(ActionAnimationKind.Spell);
@@ -10360,7 +10395,7 @@ namespace StoriesOfYggdrasil.OSC
                 if (previousMarker && !HasCurrentCompatibilityMarkerLayer())
                     RebuildUnityToolMarkerLayer(true);
                 if (!HasCurrentCompatibilityMarkerLayer())
-                    throw new InvalidOperationException("TB19.2 core marker refresh failed.");
+                    throw new InvalidOperationException("TB19.3 core marker refresh failed.");
                 InvalidateTB19FeatureLayer();
                 var folder = CurrentAvatarGeneratedFolder("Animations/TB19");
                 EnsureAssetFolder(folder);

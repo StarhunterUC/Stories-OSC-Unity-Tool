@@ -26,3 +26,15 @@ assert body.index('BackupTB19Assets("managed_migration")') < body.index('foreach
 assert 'Undo.RevertAllDownToGroup(group);' in body
 assert text.count('DrawTB19ManagedMigrationControls();') == 2
 print("TB19.2 integrated migration static checks passed.")
+
+# Runtime regression: SDK with implicit OnEnter Bool true must not fail the audit.
+method=text.split('private static bool TB19OnEnterValueIsValid(',1)[1].split('private void ValidateTB19Receiver(',1)[0]
+assert '!= "OnEnter"' in method
+assert 'serialized.FindProperty("value") ?? serialized.FindProperty("Value")' in method
+assert 'implicit OnEnter true (SDK has no value field)' in method
+assert 'if (value is float floatValue) return floatValue == 1f;' in method
+assert 'if (value is bool booleanValue) return booleanValue;' in method
+assert 'if (value is int intValue) return intValue == 1;' in method
+assert '!validPulse ||' in text
+assert '!object.Equals(ReadMember(receiver, "value", "Value"), 1f)' not in text
+print("TB19.3 SDK receiver audit compatibility static checks passed.")

@@ -65,12 +65,12 @@ def main() -> int:
     text = source.read_text(encoding='utf-8-sig')
     checks = {
         'version': version.get('version') == '0.5.12',
-        'build_number': version.get('build_number') == 'TB19.2',
-        'tag': tag == 'v0.5.12-TB19.2',
+        'build_number': version.get('build_number') == 'TB19.3',
+        'tag': tag == 'v0.5.12-TB19.3',
         'protocol_metadata': version.get('osc_protocol_version') == 21,
         'desktop_metadata': version.get('minimum_desktop_version') == '0.8.22-prebuild.15',
         'source_header_version': 'private const string Version = "0.5.12";' in text,
-        'source_header_build': 'private const string BuildNumber = "TB19.2";' in text,
+        'source_header_build': 'private const string BuildNumber = "TB19.3";' in text,
         'source_header_label': 'Extended Combat Authority' in text,
         'source_protocol': 'private const int OscProtocolVersion = 21;' in text,
         'canonical_and_unity_source_identical': source.read_bytes() == unity_source.read_bytes(),
@@ -159,11 +159,11 @@ def main() -> int:
         'no_tracked_dist': len(git_tracked_paths(root, 'dist')) == 0 if (root / '.git').exists() else not (root / 'dist').exists(),
         'dist_ignored_in_git_clone': git_is_ignored(root, 'dist/') if (root / '.git').exists() else True,
         'no_tracked_python_cache': (len(git_tracked_paths(root, 'tools/__pycache__')) == 0 and len(git_tracked_paths(root, '**/__pycache__')) == 0) if (root / '.git').exists() else not any(x.name == '__pycache__' for x in root.rglob('__pycache__')),
-        'single_current_release_notes': {p.name for p in root.glob('RELEASE_NOTES_*.md')} == {'RELEASE_NOTES_v0.5.12-TB19.1.md', 'RELEASE_NOTES_v0.5.12-TB19.2.md'},
-        'single_current_raycast_guide': {p.name for p in root.glob('RAYCAST_GUIDE_*.md')} == {'RAYCAST_GUIDE_v0.5.12-TB19.1.md', 'RAYCAST_GUIDE_v0.5.12-TB19.2.md'},
-        'single_current_source_audit': {p.name for p in root.glob('SOURCE_AUDIT_*.json')} == {'SOURCE_AUDIT_v0.5.12-TB19.1.json', 'SOURCE_AUDIT_v0.5.12-TB19.2.json'},
-        'single_current_test_plan': {p.name for p in root.glob('TEST_PLAN_*.md')} == {'TEST_PLAN_v0.5.12-TB19.1.md', 'TEST_PLAN_v0.5.12-TB19.2.md'},
-        'current_contract_only': {p.name for p in (root / 'contracts').glob('UNITY_TOOL_CONTRACT_*.json')} == {'UNITY_TOOL_CONTRACT_v0.5.12-TB19.1.json', 'UNITY_TOOL_CONTRACT_v0.5.12-TB19.2.json'},
+        'single_current_release_notes': {p.name for p in root.glob('RELEASE_NOTES_*.md')} == {'RELEASE_NOTES_v0.5.12-TB19.1.md', 'RELEASE_NOTES_v0.5.12-TB19.2.md', 'RELEASE_NOTES_v0.5.12-TB19.3.md'},
+        'single_current_raycast_guide': {p.name for p in root.glob('RAYCAST_GUIDE_*.md')} == {'RAYCAST_GUIDE_v0.5.12-TB19.1.md', 'RAYCAST_GUIDE_v0.5.12-TB19.2.md', 'RAYCAST_GUIDE_v0.5.12-TB19.3.md'},
+        'single_current_source_audit': {p.name for p in root.glob('SOURCE_AUDIT_*.json')} == {'SOURCE_AUDIT_v0.5.12-TB19.1.json', 'SOURCE_AUDIT_v0.5.12-TB19.2.json', 'SOURCE_AUDIT_v0.5.12-TB19.3.json'},
+        'single_current_test_plan': {p.name for p in root.glob('TEST_PLAN_*.md')} == {'TEST_PLAN_v0.5.12-TB19.1.md', 'TEST_PLAN_v0.5.12-TB19.2.md', 'TEST_PLAN_v0.5.12-TB19.3.md'},
+        'current_contract_only': {p.name for p in (root / 'contracts').glob('UNITY_TOOL_CONTRACT_*.json')} == {'UNITY_TOOL_CONTRACT_v0.5.12-TB19.1.json', 'UNITY_TOOL_CONTRACT_v0.5.12-TB19.2.json', 'UNITY_TOOL_CONTRACT_v0.5.12-TB19.3.json'},
         'no_legacy_root_osc_contracts': len(list(root.glob('OSC_CONTRACT_v*.json'))) == 0,
         'no_duplicate_root_registries': not any((root / name).exists() for name in ('SPELL_ID_REGISTRY_v1.json','SPELL_ID_REGISTRY_v2.json','TECHNICK_ID_REGISTRY_v1.json','ITEM_ID_REGISTRY_v1.json')),
     }
@@ -178,7 +178,7 @@ def main() -> int:
         raise SystemExit(f'Source SHA mismatch: expected {expected}, received {actual}')
 
     contract_data = json.loads(contract.read_text(encoding='utf-8'))
-    if contract_data.get('osc_protocol_version') != 21 or contract_data.get('build_number') != 'TB19.2':
+    if contract_data.get('osc_protocol_version') != 21 or contract_data.get('build_number') != 'TB19.3':
         raise SystemExit('Verification failed: current Unity contract metadata mismatch')
 
     audit_data = json.loads(source_audit.read_text(encoding='utf-8'))
