@@ -9837,10 +9837,12 @@ namespace StoriesOfYggdrasil.OSC
             Undo.IncrementCurrentGroup();
             var group = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("TB19 experimental paired spell contacts");
+            BackupTB19Assets("spell_author");
             Undo.RegisterCompleteObjectUndo(fxController, "TB19 local spell parameters");
             Undo.RegisterCompleteObjectUndo(expressionParameters, "TB19 local spell parameters");
             try
             {
+                InvalidateTB19FeatureLayer();
                 foreach (var id in senders.Select(x => x.Key).Distinct())
                     EnsureTB19LocalBool(TB19SpellAttempt(id));
                 if (incoming.Length > 0)
@@ -9950,10 +9952,12 @@ namespace StoriesOfYggdrasil.OSC
             Undo.IncrementCurrentGroup();
             var group = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("TB19 experimental paired Technick contacts");
+            BackupTB19Assets("technick_author");
             Undo.RegisterCompleteObjectUndo(fxController, "TB19 local Technick parameters");
             Undo.RegisterCompleteObjectUndo(expressionParameters, "TB19 local Technick parameters");
             try
             {
+                InvalidateTB19FeatureLayer();
                 foreach (var id in senders.Select(x => x.Key).Distinct())
                     EnsureTB19LocalBool(TB19TechnickAttempt(id));
                 if (incoming.Length > 0)
@@ -9992,6 +9996,184 @@ namespace StoriesOfYggdrasil.OSC
             {
                 Undo.RevertAllDownToGroup(group);
                 Log("TB19 authoring rolled back: " + error.Message);
+                throw;
+            }
+        }
+
+        private const string TB19FeatureBeacon = "SoY_TB19PairedBeacon";
+        private const string TB19FeatureLayer = "Stories Of Yggdrasil | TB19 Paired Feature";
+
+        // Only invoked explicitly, on a saved safe FX copy. Backup both assets
+        // before editing; the duplicated avatar/project remains the scene backup.
+        private void BackupTB19Assets(string reason)
+        {
+            var expressionPath = AssetDatabase.GetAssetPath(expressionParameters);
+            if (string.IsNullOrEmpty(expressionPath))
+                throw new InvalidOperationException("Save the Expression Parameters asset before TB19 authoring.");
+            if (!InspectAnimatorControllerIntegrity(fxController).IsValid)
+                throw new InvalidOperationException("Existing Animator integrity errors. Repair them separately before TB19.");
+            if (SyncedExpressionCost(expressionParameters.parameters) > 256)
+                throw new InvalidOperationException("Existing synced parameter budget exceeds 256 bits.");
+            var fxBackup = CreateAnimatorIntegrityBackup(reason);
+            if (string.IsNullOrEmpty(fxBackup))
+                throw new InvalidOperationException("Could not back up the FX controller.");
+            var folder = CurrentAvatarGeneratedFolder("Backups/TB19");
+            EnsureAssetFolder(folder);
+            var path = AssetDatabase.GenerateUniqueAssetPath(folder + "/ExpressionParameters_" + reason + ".asset");
+            if (!AssetDatabase.CopyAsset(expressionPath, path))
+                throw new InvalidOperationException("Could not back up Expression Parameters.");
+            Log("TB19 backup: " + path);
+        }
+
+        private void ValidateTB19Parameter(string name, bool integer)
+        {
+            var animator = fxController.parameters.Where(p => p.name == name).ToArray();
+            var expression = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>())
+                .Where(p => p != null && p.name == name).ToArray();
+            if (animator.Length != 1 || expression.Length != 1 ||
+                animator[0].type != (integer ? AnimatorControllerParameterType.Int : AnimatorControllerParameterType.Bool) ||
+                (integer ? animator[0].defaultInt != 0 : animator[0].defaultBool) ||
+                expression[0].valueType != (integer ? VRCExpressionParameters.ValueType.Int : VRCExpressionParameters.ValueType.Bool) ||
+                expression[0].networkSynced || expression[0].saved || expression[0].defaultValue != 0f)
+                throw new InvalidOperationException("Invalid local TB19 parameter: " + name);
+        }
+
+        private void ValidateTB19Receiver(Component original, string parameter, IEnumerable<string> tags)
+        {
+            ValidateTB19Parameter(parameter, false);
+            var matches = original.gameObject.GetComponents(FindType(ReceiverTypeName)).Cast<Component>()
+                .Where(c => ReadStringMember(c, "parameter", "Parameter") == parameter).ToArray();
+            if (matches.Length != 1)
+                throw new InvalidOperationException("Missing or duplicate TB19 receiver: " + original.name + " / " + parameter);
+            var receiver = matches[0];
+            if (!(receiver is Behaviour behaviour) || !behaviour.enabled ||
+                !object.Equals(ReadMember(receiver, "allowSelf", "AllowSelf"), false) ||
+                !object.Equals(ReadMember(receiver, "allowOthers", "AllowOthers"), true) ||
+                !object.Equals(ReadMember(receiver, "localOnly", "LocalOnly"), true) ||
+                ReadStringMember(receiver, "receiverType", "ReceiverType") != "OnEnter" ||
+                !object.Equals(ReadMember(receiver, "value", "Value"), 1f) ||
+                !new HashSet<string>(ReadCollisionTags(receiver)).SetEquals(tags))
+                throw new InvalidOperationException("Unsafe TB19 receiver settings: " + parameter);
+            var a = CaptureContactGeometry(original);
+            var b = CaptureContactGeometry(receiver);
+            if (a.Shape != b.Shape || a.RootTransform != b.RootTransform ||
+                !Mathf.Approximately(a.Radius, b.Radius) || !Mathf.Approximately(a.Height, b.Height) ||
+                a.Size != b.Size || a.Position != b.Position ||
+                Quaternion.Angle(Quaternion.Euler(a.EulerRotation), Quaternion.Euler(b.EulerRotation)) > 0.1f)
+                throw new InvalidOperationException("TB19 receiver geometry differs from source: " + parameter);
+        }
+
+        private int AuditTB19DirectContacts(ActionAnimationKind kind)
+        {
+            var spell = kind == ActionAnimationKind.Spell;
+            var ids = spell ? TB19PairedSpellIds : TB19PairedTechnickIds;
+            var name = spell ? "Spell" : "Technick";
+            var activeTag = spell ? SpellActiveTag : TechnickActiveTag;
+            var bitPrefix = spell ? SpellBitTagPrefix : TechnickBitTagPrefix;
+            var activeParameter = spell ? SpellActiveParameter : TechnickActiveParameter;
+            var senderType = FindType(SenderTypeName);
+            var receiverType = FindType(ReceiverTypeName);
+            var count = 0;
+            foreach (var pair in GetManagedActionContactHosts(kind))
+            {
+                if (!ids.Contains(pair.Key)) continue;
+                foreach (var host in pair.Value)
+                {
+                    foreach (Transform child in host.transform)
+                    {
+                        if (!child.name.StartsWith("[SoY " + name + " Ally] ", StringComparison.Ordinal) &&
+                            !child.name.StartsWith("[SoY " + name + " Enemy] ", StringComparison.Ordinal)) continue;
+                        foreach (var sender in child.GetComponents(senderType).Cast<Component>())
+                        {
+                            var tags = ReadCollisionTags(sender).ToArray();
+                            if (!tags.Contains(activeTag)) continue;
+                            var exactTag = spell ? TB19SpellTag(pair.Key) : TB19TechnickTag(pair.Key);
+                            var expected = spell ? GetSpellBusTags(pair.Key) : GetActionBusTags(pair.Key, activeTag, bitPrefix);
+                            if (!tags.Contains(exactTag) || tags.Distinct().Count() > 16 ||
+                                !new HashSet<string>(tags.Where(t => t == activeTag || t.StartsWith(bitPrefix, StringComparison.Ordinal))).SetEquals(expected) ||
+                                !tags.Where(t => t.StartsWith("SoY TB19 ", StringComparison.Ordinal)).SequenceEqual(new[] { exactTag }))
+                                throw new InvalidOperationException("Incomplete or conflicting exact-ID sender: " + child.name);
+                            ValidateTB19Receiver(sender, spell ? TB19SpellAttempt(pair.Key) : TB19TechnickAttempt(pair.Key), PvpRemoteBodyTags);
+                            count++;
+                        }
+                    }
+                }
+            }
+            var incoming = avatarRoot.GetComponentsInChildren(receiverType, true).Cast<Component>()
+                .Where(c => c.gameObject.name == "Stories Incoming " + name + " Bus Contacts" &&
+                    ReadStringMember(c, "parameter", "Parameter") == activeParameter &&
+                    ReadCollisionTags(c).Contains(activeTag)).ToArray();
+            if (incoming.Length == 0)
+                throw new InvalidOperationException("Install canonical incoming " + name + " bus before publishing.");
+            foreach (var source in incoming)
+                foreach (var id in ids)
+                    ValidateTB19Receiver(source, spell ? TB19SpellReceipt(id) : TB19TechnickReceipt(id),
+                        new[] { spell ? TB19SpellTag(id) : TB19TechnickTag(id) });
+            return count;
+        }
+
+        private void InvalidateTB19FeatureLayer()
+        {
+            if (fxController != null && fxController.layers.Any(l => l.name == TB19FeatureLayer))
+                RemoveLayerByName(fxController, TB19FeatureLayer);
+        }
+
+        private void PublishTB19Feature()
+        {
+            if (avatarRoot == null || fxController == null || expressionParameters == null || !ContactTypesAvailable() || !IsSafeFxCopy(fxController))
+                throw new InvalidOperationException("Assign a duplicated avatar with saved safe FX and Expression Parameters first.");
+            AuditManagedSystems();
+            if (!CurrentSchemaIsValid())
+                throw new InvalidOperationException("Normal Protocol 21 schema is invalid. Run ordinary migration, then author both TB19 contact groups again.");
+            var spells = AuditTB19DirectContacts(ActionAnimationKind.Spell);
+            var technicks = AuditTB19DirectContacts(ActionAnimationKind.Technick);
+            // Receiver-only avatars are allowed. This marker does not claim raycast
+            // support, actual VRChat delivery, or server eligibility.
+            if (!EditorUtility.DisplayDialog("Publish TB19 direct-contact feature",
+                "Audited " + spells + " direct spell sender(s) and " + technicks + " direct Technick sender(s), plus both incoming buses. Duplicate project required. Raycast/ground placement unsupported. Publish experimental local heartbeat?", "Publish", "Cancel")) return;
+            BackupTB19Assets("feature_publish");
+            Undo.IncrementCurrentGroup();
+            var group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("TB19 feature publisher");
+            Undo.RegisterCompleteObjectUndo(fxController, "TB19 beacon FX");
+            Undo.RegisterCompleteObjectUndo(expressionParameters, "TB19 beacon parameter");
+            try
+            {
+                var parameters = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>()).ToList();
+                if (!fxController.parameters.Any(p => p.name == TB19FeatureBeacon))
+                    EnsureAnimatorParameter(fxController, TB19FeatureBeacon, AnimatorControllerParameterType.Int);
+                if (!parameters.Any(p => p != null && p.name == TB19FeatureBeacon))
+                {
+                    parameters.Add(new VRCExpressionParameters.Parameter { name = TB19FeatureBeacon,
+                        valueType = VRCExpressionParameters.ValueType.Int, defaultValue = 0f, saved = false, networkSynced = false });
+                    expressionParameters.parameters = parameters.ToArray();
+                }
+                ValidateTB19Parameter(TB19FeatureBeacon, true);
+                InvalidateTB19FeatureLayer();
+                var folder = CurrentAvatarGeneratedFolder("Animations/TB19");
+                EnsureAssetFolder(folder);
+                var layer = CreateHookLayer(fxController, TB19FeatureLayer);
+                var a = AddHookState(layer.stateMachine, "TB19 Beacon A", new Vector3(220f, 100f));
+                var b = AddHookState(layer.stateMachine, "TB19 Beacon B", new Vector3(560f, 100f));
+                a.motion = CreateOrReplaceTimerClip(AssetDatabase.GenerateUniqueAssetPath(folder + "/Beacon_A.anim"), 2f);
+                b.motion = CreateOrReplaceTimerClip(AssetDatabase.GenerateUniqueAssetPath(folder + "/Beacon_B.anim"), 2f);
+                DriveValueOnStateEnter(a, TB19FeatureBeacon, 191f);
+                DriveValueOnStateEnter(b, TB19FeatureBeacon, 192f);
+                layer.stateMachine.defaultState = a;
+                var ab = a.AddTransition(b); ab.hasExitTime = true; ab.exitTime = 1f; ab.duration = 0f;
+                var ba = b.AddTransition(a); ba.hasExitTime = true; ba.exitTime = 1f; ba.duration = 0f;
+                fxController.AddLayer(layer);
+                if (!InspectAnimatorControllerIntegrity(fxController).IsValid)
+                    throw new InvalidOperationException("TB19 publisher failed Animator integrity audit.");
+                EditorUtility.SetDirty(fxController);
+                EditorUtility.SetDirty(expressionParameters);
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(group);
+                Log("TB19 direct-contact prototype beacon published. Desktop opt-in and server authorization still required.");
+            }
+            catch
+            {
+                Undo.RevertAllDownToGroup(group);
                 throw;
             }
         }
@@ -14620,6 +14802,8 @@ namespace StoriesOfYggdrasil.OSC
                 EnsureAnimatorParameter(fxController, spec.Name, spec.AnimatorType);
             }
 
+            // Any ordinary marker repair requires a fresh explicit TB19 audit.
+            InvalidateTB19FeatureLayer();
             RemoveLayerByName(fxController, UnityMarkerLayer);
             var layer = CreateHookLayer(fxController, UnityMarkerLayer);
             var folder = CurrentAvatarGeneratedFolder("Animations/System");
@@ -14668,6 +14852,11 @@ namespace StoriesOfYggdrasil.OSC
             compatibilityCardWasVisible = true;
 
             BeginCard("OSC Runtime Compatibility");
+            if (GUILayout.Button("TB19 — Audit and Publish Experimental Feature"))
+            {
+                try { PublishTB19Feature(); }
+                catch (Exception error) { EditorUtility.DisplayDialog("TB19", error.Message, "OK"); }
+            }
             var markerPresent = HasCurrentCompatibilityMarkerLayer();
             var markerStructurePresent = HasCurrentCompatibilityMarkerStructure();
             var markerLayerExists = fxController != null &&
