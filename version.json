@@ -2,9 +2,9 @@
   "product": "Stories Of Yggdrasil OSC Contact System",
   "repository": "StarhunterUC/Stories-OSC-Unity-Tool",
   "version": "0.5.12",
-  "build_number": "TB19",
-  "build_label": "Extended Combat Authority (Experimental)",
-  "tag": "v0.5.12-TB19",
+  "build_number": "TB19.1",
+  "build_label": "Extended Combat Authority (Parameter Repair)",
+  "tag": "v0.5.12-TB19.1",
   "channel": "test",
   "prerelease": true,
   "canonical_source_asset": "StoriesOfYggdrasilOSCContactSystem.cs",
@@ -19,5 +19,5 @@
     "technick_registry": "registries/TECHNICK_ID_REGISTRY_v1.json",
     "item_registry": "registries/ITEM_ID_REGISTRY_v1.json"
   },
-  "display_version": "Stories OSC Unity Tool v0.5.12 TB19"
+  "display_version": "Stories OSC Unity Tool v0.5.12 TB19.1"
 }

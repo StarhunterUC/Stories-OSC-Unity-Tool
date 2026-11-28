@@ -11,6 +11,10 @@ for marker in ('"SoY_TB19PairedBeacon"', 'DriveValueOnStateEnter(a, TB19FeatureB
                'BackupTB19Assets("technick_author")', 'SyncedExpressionCost(expressionParameters.parameters) > 256',
                'ValidateTB19Parameter(TB19FeatureBeacon, true)', 'InspectAnimatorControllerIntegrity(fxController).IsValid',
                'InvalidateTB19FeatureLayer();', 'TB19 receiver geometry differs from source',
-               'if (!CurrentSchemaIsValid())'):
+               'if (!ManagedSchemaCoreIsValid() || (!HasCurrentCompatibilityMarkerLayer() && !previousMarker))'):
     assert marker in text, marker
 print("TB19 explicit feature publisher static checks passed. Unity SDK and multiplayer validation still required.")
+
+for marker in ('FX count=', 'Expression count=', 'ValidateTB19AssignedAssets();', 'No canonical incoming Spell bus found', 'No canonical incoming Technick bus found', 'AuditTB19DirectContacts(ActionAnimationKind.Spell);', 'AuditTB19DirectContacts(ActionAnimationKind.Technick);', 'matches[0].networkSynced = false;', 'HasCurrentCompatibilityMarkerLayer(true)'):
+    assert marker in text, marker
+print("TB19.1 parameter repair source checks passed.")

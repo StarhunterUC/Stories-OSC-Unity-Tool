@@ -11,3 +11,5 @@ Duplicate the entire project before importing. Replace the existing editor sourc
 - Ordinary repair or reauthoring may invalidate prototype feature; audit again. Do not publish a player release until actual SDK and multiplayer checks pass.
 
 Static CI is not compilation. No production server changes are required by this source artifact.
+
+TB19.1: rerun both authoring buttons and publish; report exact field mismatch.

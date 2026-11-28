@@ -1,0 +1,3 @@
+# Unity v0.5.12 TB19.1 — Test Builds only
+
+Fixes the first runtime audit failure for SoY_PairedSpellReceipt_1. Authoring requires the canonical incoming bus, checks descriptor-assigned assets, restores missing reserved local parameters and corrects saved/synced/default flags, rejects duplicate or wrong-type parameters, and validates the result before reporting success. Audit reports exact failing field and asset path. Feature publication can refresh the exact previous TB19 core marker without full migration. Re-run Spell and Technick authoring then publish. No bypass of receiver or Animator validation. Direct contacts only; actual SDK/runtime retest required. Stable and VPS unchanged.
