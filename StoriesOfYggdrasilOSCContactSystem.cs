@@ -9751,10 +9751,144 @@ namespace StoriesOfYggdrasil.OSC
             EndCard();
         }
 
+        // TB19 experimental paired-contact authoring. The exact ID is encoded in
+        // the parameter name, not reconstructed from a changing menu selector.
+        private static readonly int[] TB19PairedSpellIds =
+            { 1, 3, 5, 6, 16, 18, 24, 101, 104, 107, 112, 120, 124, 126 };
+
+        private static string TB19SpellAttempt(int id) { return "SoY_PairedSpellAttempt_" + id; }
+        private static string TB19SpellReceipt(int id) { return "SoY_PairedSpellReceipt_" + id; }
+        private static string TB19SpellTag(int id) { return "SoY TB19 Spell " + id; }
+
+        private void EnsureTB19LocalBool(string name)
+        {
+            var animator = fxController.parameters.FirstOrDefault(p => p.name == name);
+            var list = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>()).ToList();
+            var matches = list.Where(p => p != null && p.name == name).ToArray();
+            if ((animator != null && (animator.type != AnimatorControllerParameterType.Bool || animator.defaultBool)) ||
+                matches.Length > 1 ||
+                matches.Any(p => p.valueType != VRCExpressionParameters.ValueType.Bool || p.saved || p.networkSynced || p.defaultValue != 0f))
+                throw new InvalidOperationException("Conflicting existing TB19 parameter: " + name);
+            if (animator == null)
+                EnsureAnimatorParameter(fxController, name, AnimatorControllerParameterType.Bool);
+            if (matches.Length == 0)
+            {
+                list.Add(new VRCExpressionParameters.Parameter
+                {
+                    name = name, valueType = VRCExpressionParameters.ValueType.Bool,
+                    defaultValue = 0f, saved = false, networkSynced = false
+                });
+                expressionParameters.parameters = list.ToArray();
+                EditorUtility.SetDirty(expressionParameters);
+            }
+        }
+
+        private void AuthorTB19SpellContacts()
+        {
+            if (avatarRoot == null || fxController == null || expressionParameters == null || !ContactTypesAvailable())
+            {
+                EditorUtility.DisplayDialog("TB19 spell contact prototype", "Assign Avatar Root, FX and Expression Parameters first.", "OK");
+                return;
+            }
+            if (!EditorUtility.DisplayDialog("TB19 experimental contact authoring",
+                "Use a duplicated avatar/project only. Adds local unsynced physical evidence to existing managed direct spell senders and incoming spell bus receivers. Does not rebuild FX layers, authorize gameplay, or migrate raycasts. Continue?", "Author prototype", "Cancel"))
+                return;
+            if (!EnsureSafeFxCopy(true)) return;
+            var senderType = FindType(SenderTypeName);
+            var receiverType = FindType(ReceiverTypeName);
+            var allowed = new HashSet<int>(TB19PairedSpellIds);
+            var senders = new List<KeyValuePair<int, Component>>();
+            foreach (var pair in GetManagedActionContactHosts(ActionAnimationKind.Spell))
+            {
+                if (!allowed.Contains(pair.Key)) continue;
+                foreach (var host in pair.Value)
+                {
+                    foreach (Transform child in host.transform)
+                    {
+                        if (!child.name.StartsWith("[SoY Spell Ally] ", StringComparison.Ordinal) &&
+                            !child.name.StartsWith("[SoY Spell Enemy] ", StringComparison.Ordinal)) continue;
+                        foreach (var sender in child.GetComponents(senderType).Cast<Component>())
+                        {
+                            var tags = ReadCollisionTags(sender).ToArray();
+                            if (!tags.Contains(SpellActiveTag)) continue;
+                            var expected = new HashSet<string>(GetSpellBusTags(pair.Key));
+                            var encoded = new HashSet<string>(tags.Where(t => t == SpellActiveTag || t.StartsWith(SpellBitTagPrefix, StringComparison.Ordinal)));
+                            if (!encoded.SetEquals(expected))
+                                throw new InvalidOperationException("Spell sender ID does not match its encoded bus: " + child.name);
+                            if (tags.Distinct().Count() >= 16 && !tags.Contains(TB19SpellTag(pair.Key)))
+                                throw new InvalidOperationException("Contact tag budget exhausted: " + child.name);
+                            senders.Add(new KeyValuePair<int, Component>(pair.Key, sender));
+                        }
+                    }
+                }
+            }
+            // Only attach receipts to the existing canonical, other-only incoming
+            // spell volume; copy its authored geometry instead of using UI defaults.
+            var incoming = avatarRoot.GetComponentsInChildren(receiverType, true).Cast<Component>()
+                .Where(c => c.gameObject.name == "Stories Incoming Spell Bus Contacts" &&
+                    ReadStringMember(c, "parameter", "Parameter") == SpellActiveParameter &&
+                    ReadCollisionTags(c).Contains(SpellActiveTag))
+                .ToArray();
+            if (senders.Count == 0 && incoming.Length == 0)
+            {
+                Log("TB19: no eligible managed direct spell senders or canonical incoming bus found.");
+                return;
+            }
+            Undo.IncrementCurrentGroup();
+            var group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("TB19 experimental paired spell contacts");
+            Undo.RegisterCompleteObjectUndo(fxController, "TB19 local spell parameters");
+            Undo.RegisterCompleteObjectUndo(expressionParameters, "TB19 local spell parameters");
+            try
+            {
+                foreach (var id in senders.Select(x => x.Key).Distinct())
+                    EnsureTB19LocalBool(TB19SpellAttempt(id));
+                if (incoming.Length > 0)
+                    foreach (var id in TB19PairedSpellIds)
+                        EnsureTB19LocalBool(TB19SpellReceipt(id));
+
+                foreach (var pair in senders)
+                {
+                    var sender = pair.Value;
+                    var geometry = CaptureContactGeometry(sender);
+                    Undo.RecordObject(sender, "TB19 exact spell tag");
+                    SetCollisionTags(sender, ReadCollisionTags(sender).Concat(new[] { TB19SpellTag(pair.Key) }).Distinct().ToArray());
+                    FinishContact(sender);
+                    ConfigureIncomingReceiverPreservingGeometry(sender.gameObject,
+                        new ReceiverMapping(PvpRemoteBodyTags, TB19SpellAttempt(pair.Key), 1f, "OnEnter"), geometry);
+                }
+                foreach (var source in incoming)
+                {
+                    var geometry = CaptureContactGeometry(source);
+                    foreach (var id in TB19PairedSpellIds)
+                        ConfigureIncomingReceiverPreservingGeometry(source.gameObject,
+                            new ReceiverMapping(TB19SpellTag(id), TB19SpellReceipt(id), 1f, "OnEnter"), geometry);
+                }
+                EditorUtility.SetDirty(fxController);
+                EditorUtility.SetDirty(expressionParameters);
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(group);
+                Log("TB19 prototype authored " + senders.Count + " caster volumes and " + incoming.Length +
+                    " incoming bus host(s). No server actions enabled. Rerun after ordinary sender/bus repair; raycasts excluded.");
+            }
+            catch (Exception error)
+            {
+                Undo.RevertAllDownToGroup(group);
+                Log("TB19 authoring rolled back: " + error.Message);
+                throw;
+            }
+        }
+
         private void DrawSpellSenders()
         {
             DrawHealthSafetyMini();
             BeginCard("Spell");
+            EditorGUILayout.HelpBox("TB19 developer prototype: exact-ID direct spell Contacts only. No server gameplay activation. Use a duplicate avatar; no automatic migration.", MessageType.Warning);
+            if (GUILayout.Button("TB19 — Author Experimental Spell Contacts"))
+            {
+                try { AuthorTB19SpellContacts(); }
+                catch (Exception error) { EditorUtility.DisplayDialog("TB19", error.Message, "OK"); }
+            }
             spellSchool = (SpellSchool)EditorGUILayout.EnumPopup("School", spellSchool);
             spellSearch = EditorGUILayout.TextField("Search", spellSearch);
             var spells = GetVisibleSpellDefinitions();

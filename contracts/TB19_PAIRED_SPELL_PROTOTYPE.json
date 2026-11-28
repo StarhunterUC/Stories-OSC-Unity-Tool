@@ -1,0 +1,33 @@
+{
+  "phase": "IV prototype",
+  "protocol": 21,
+  "requires_server_handshake": 11,
+  "authoring_only": true,
+  "ids": [
+    1,
+    3,
+    5,
+    6,
+    16,
+    18,
+    24,
+    101,
+    104,
+    107,
+    112,
+    120,
+    124,
+    126
+  ],
+  "attempt_parameter": "SoY_PairedSpellAttempt_{id}",
+  "receipt_parameter": "SoY_PairedSpellReceipt_{id}",
+  "contact_tag": "SoY TB19 Spell {id}",
+  "local_only": true,
+  "allow_self": false,
+  "receiver_type": "OnEnter",
+  "synced": false,
+  "saved": false,
+  "default": false,
+  "raycasts_supported": false,
+  "authority": "server only"
+}

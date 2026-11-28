@@ -11,3 +11,6 @@ Development only, not a Unity release. C# authoring source and avatar marker unc
 - Server pairs spell:<id> and technick:<id> through existing /pvp/attempt and /pvp/receipt. Scope and server allowlist are mandatory; no client-side effects or MP debit.
 - Preserve existing animator backups, safe repair, local parameter budget, Write Defaults, helpful items, resource FX, custom visuals, FaceEmo and raycasts.
 - Actual Unity SDK compilation and two-client VRChat test required before release.
+
+## Phase IV prototype (development branch only)
+Explicit Spell-tab button adds exact per-ID caster attempt and receiver receipt Bools, all local/unsynced/unsaved. Direct managed spell sender's own geometry and existing incoming spell-bus geometry are copied. Exact dedicated contact tags avoid merging simultaneous binary spell IDs. Old binary tags and gate/presentation layers are retained; no automatic migration or server submissions. Only the 14 server candidate spell IDs are authored; the server's live session allowlist must still decide actual eligibility. Existing raycasts and ground placement are excluded. Ordinary bus repair may remove experimental sender tags; rerun prototype after repair. Stable release metadata/checksum deliberately untouched; branch is not packageable as stable and must not be merged until release metadata and migration are updated.
