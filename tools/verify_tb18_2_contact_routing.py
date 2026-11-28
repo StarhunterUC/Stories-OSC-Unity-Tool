@@ -1,7 +1,7 @@
 from pathlib import Path
 s=(Path(__file__).resolve().parents[1]/"StoriesOfYggdrasilOSCContactSystem.cs").read_text(encoding="utf-8")
 checks={
-  "version": 'private const string BuildNumber = "TB18.2";',
+  "version": 'private const string BuildNumber = "TB19";',
   "external_weak": 'private const string ExternalHitWeakParameter = "SoY_ExternalHitWeak";',
   "external_average": 'private const string ExternalHitAverageParameter = "SoY_ExternalHitAverage";',
   "weak_native_only": "IncomingWeakContactTags =\n        {\n            TagWeak\n        };",

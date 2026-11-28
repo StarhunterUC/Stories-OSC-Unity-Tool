@@ -1,6 +1,6 @@
 # TB19 controlled Unity test — source only, not a release
 
-Duplicate the entire project before importing. Replace the existing editor source in the duplicate project, do not install a second copy. Do not use the tool self-updater. Existing version label remains 0.5.11 TB18.2; the separate experimental 191/192 beacon is the feature marker.
+Duplicate the entire project before importing. Replace the existing editor source in the duplicate project, do not install a second copy. Do not use the tool self-updater. Version label is 0.5.12 TB19; the separate experimental 191/192 beacon is the feature marker.
 
 - Compile with the installed VRChat Avatar SDK; record all compiler errors before editing any avatar.
 - Test a duplicated avatar with independent FX and Expression Parameters assets. Run ordinary schema validation, then author both experimental contact groups and explicitly audit/publish the feature.

@@ -58,3 +58,6 @@ Raycast-generated actions still emit the normal Stories Contact bus. `Sword`, `W
 The marker layer periodically alternates the local unsynced `SoY_UnityMarkerBeacon` between encoded values 117/118. This is compatibility telemetry only; it does not authorize a Raycast or gameplay action.
 
 TB18.2 only changes incoming contact receiver provenance. VRCRaycast parameters and state transitions are unchanged.
+
+
+TB19 paired delivery does not support raycasts; existing ordinary raycast behavior is retained.

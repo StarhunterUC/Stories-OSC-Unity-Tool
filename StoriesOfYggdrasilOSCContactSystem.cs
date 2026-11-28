@@ -30,9 +30,9 @@ namespace StoriesOfYggdrasil.OSC
     /// </summary>
     public sealed class StoriesOfYggdrasilOSCContactSystem : EditorWindow
     {
-        private const string Version = "0.5.11";
-        private const string BuildNumber = "TB18.2";
-        private const string BuildLabel = "Test Build 18.2 — Isolated Contact Provenance";
+        private const string Version = "0.5.12";
+        private const string BuildNumber = "TB19";
+        private const string BuildLabel = "Test Build 19 — Extended Combat Authority (Experimental)";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
         private const string MovementLockParameter = "SoY_MovementLocked";
