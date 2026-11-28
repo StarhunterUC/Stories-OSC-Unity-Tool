@@ -15,6 +15,14 @@ for marker in ('"SoY_TB19PairedBeacon"', 'DriveValueOnStateEnter(a, TB19FeatureB
     assert marker in text, marker
 print("TB19 explicit feature publisher static checks passed. Unity SDK and multiplayer validation still required.")
 
-for marker in ('FX count=', 'Expression count=', 'ValidateTB19AssignedAssets();', 'No canonical incoming Spell bus found', 'No canonical incoming Technick bus found', 'AuditTB19DirectContacts(ActionAnimationKind.Spell);', 'AuditTB19DirectContacts(ActionAnimationKind.Technick);', 'matches[0].networkSynced = false;', 'HasCurrentCompatibilityMarkerLayer(true)'):
+for marker in ('FX count=', 'Expression count=', 'ValidateTB19AssignedAssets();', 'No canonical incoming Spell bus found', 'No canonical incoming Technick bus found', 'AuditTB19DirectContacts(ActionAnimationKind.Spell);', 'AuditTB19DirectContacts(ActionAnimationKind.Technick);', 'matches[0].networkSynced = false;', 'HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1)'):
     assert marker in text, marker
 print("TB19.1 parameter repair source checks passed.")
+
+for marker in ('TB19ManagedBooleanParameters()', 'MigrateOrRepairTB19Managed()', 'DrawTB19ManagedMigrationControls();', 'AuthorTB19SpellContacts(true);', 'AuthorTB19TechnickContacts(true);', 'PublishTB19Feature(true);', 'BackupTB19Assets("managed_migration")', 'EditorSceneManager.MarkSceneDirty(avatarRoot.scene)', 'if (TB19WasPrepared()) AuditTB19ManagedInstallation();'):
+    assert marker in text, marker
+body=text.split('private void MigrateOrRepairTB19Managed()',1)[1].split('private void DrawTB19ManagedMigrationControls()',1)[0]
+assert body.index('BackupTB19Assets("managed_migration")') < body.index('foreach (var name in names) EnsureTB19LocalBool(name);') < body.index('AuthorTB19SpellContacts(true);') < body.index('AuthorTB19TechnickContacts(true);') < body.index('PublishTB19Feature(true);') < body.index('AssetDatabase.SaveAssets();')
+assert 'Undo.RevertAllDownToGroup(group);' in body
+assert text.count('DrawTB19ManagedMigrationControls();') == 2
+print("TB19.2 integrated migration static checks passed.")

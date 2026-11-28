@@ -13,3 +13,5 @@ Duplicate the entire project before importing. Replace the existing editor sourc
 Static CI is not compilation. No production server changes are required by this source artifact.
 
 TB19.1: rerun both authoring buttons and publish; report exact field mismatch.
+
+TB19.2: use targeted migration in Setup or Repair Center, save scene, rerun audit.
