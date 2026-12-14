@@ -1518,6 +1518,10 @@ namespace StoriesOfYggdrasil.OSC
         private const float SidebarWidth = 218f;
         private Vector2 sidebarScroll;
         private bool showAvatarContext = true;
+        private string featureSearch = string.Empty;
+        private string featureSearchForPass = string.Empty;
+        private string lastSavedNavigation;
+        private bool showPreflightDetails;
 
         // v0.5.10 accessibility, navigation, raycast, and managed-repair preferences.
         private TextScaleMode textScaleMode = TextScaleMode.Normal;
@@ -1683,6 +1687,7 @@ namespace StoriesOfYggdrasil.OSC
             Undo.undoRedoPerformed -= RefreshManualMenuAfterUndo;
             Undo.undoRedoPerformed += RefreshManualMenuAfterUndo;
             LoadEditorPreferences();
+            LoadNavigationPreferences();
             LoadCachedUpdateState();
             LoadAvatarContextStore();
             RestoreLastAvatarContext();
@@ -1702,6 +1707,7 @@ namespace StoriesOfYggdrasil.OSC
         private void OnDisable()
         {
             Undo.undoRedoPerformed -= RefreshManualMenuAfterUndo;
+            SaveNavigationPreferences();
             SaveCurrentAvatarContext();
             SaveAvatarContextStore();
             EditorApplication.delayCall -= DelayedRestoreAvatarContext;
@@ -1877,6 +1883,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.EndScrollView();
             EditorGUILayout.EndVertical();
             EditorGUILayout.EndHorizontal();
+            SaveNavigationPreferences();
         }
 
         private void DrawActiveWorkspace()
@@ -1970,9 +1977,19 @@ namespace StoriesOfYggdrasil.OSC
 
         private void DrawProjectFields()
         {
-            showAvatarContext = EditorGUILayout.Foldout(showAvatarContext, "Avatar Context", true);
+            var avatarLabel = avatarDescriptor != null ? avatarDescriptor.gameObject.name : "No avatar selected";
+            var fxLabel = fxController == null ? "FX missing" : IsSafeFxCopy(fxController) ? "Safe FX" : "Original FX";
+            showAvatarContext = EditorGUILayout.Foldout(showAvatarContext, "Avatar Context — " + avatarLabel, true);
             if (!showAvatarContext)
             {
+                EditorGUILayout.LabelField((avatarContextLocked ? "Locked" : "Editable") + " • " + fxLabel +
+                    " • Target: " + (explicitTarget == null ? "Avatar / default" : explicitTarget.name), wrappedLabel);
+                if (avatarDescriptor == null || avatarRoot == null || fxController == null || expressionParameters == null)
+                    EditorGUILayout.HelpBox("Avatar setup incomplete. Expand Avatar Context to load missing assets.", MessageType.Warning);
+                else if (avatarDescriptor.expressionParameters != expressionParameters)
+                    EditorGUILayout.HelpBox("Selected Expression Parameters differ from the avatar. Expand context and review before authoring.", MessageType.Warning);
+                else if (!IsSafeFxCopy(fxController))
+                    EditorGUILayout.HelpBox("Original FX is still assigned. Create a safe copy before Animator changes.", MessageType.Info);
                 EditorGUILayout.Space(4f);
                 return;
             }
@@ -2497,22 +2514,131 @@ namespace StoriesOfYggdrasil.OSC
             operationLog.Insert(0, "Loaded FX, menu, Expression Parameters, avatar root, and the v0.5.10 animation/repair profile.");
         }
 
+        // Project-scoped UI preferences only. No avatar assets or drafts are serialized here.
+        private static string NavigationPrefsKey()
+        {
+            return "StoriesOSC.QoL.Navigation.v1." + AvatarContextProjectToken();
+        }
+
+        private string NavigationSnapshot()
+        {
+            return string.Join(",", new[] { (int)tab, (int)contactsPage, (int)toolsPage,
+                (int)animationPage, (int)lastActionAnimationPage, (int)outgoingKind,
+                diagnosticSection, (int)wizardStep, showAvatarContext ? 1 : 0,
+                showSetupGuide ? 1 : 0, showPreflightDetails ? 1 : 0 });
+        }
+
+        private static bool ValidNavigationEnum<T>(int value) where T : struct
+        {
+            return Enum.IsDefined(typeof(T), value);
+        }
+
+        private void LoadNavigationPreferences()
+        {
+            var raw = EditorPrefs.GetString(NavigationPrefsKey(), string.Empty);
+            var fields = raw.Split(',');
+            var values = new int[11];
+            if (fields.Length == values.Length)
+            {
+                for (var i = 0; i < fields.Length; i++)
+                    if (!int.TryParse(fields[i], out values[i])) return;
+                if (values[0] >= (int)StudioTab.Setup && values[0] <= (int)StudioTab.Help) tab = (StudioTab)values[0];
+                if (ValidNavigationEnum<ContactsPage>(values[1])) contactsPage = (ContactsPage)values[1];
+                if (ValidNavigationEnum<ToolsPage>(values[2])) toolsPage = (ToolsPage)values[2];
+                if (ValidNavigationEnum<AnimationPage>(values[3])) animationPage = (AnimationPage)values[3];
+                if (values[4] >= (int)AnimationPage.Spells && values[4] <= (int)AnimationPage.Items)
+                    lastActionAnimationPage = (AnimationPage)values[4];
+                if (ValidNavigationEnum<OutgoingContactKind>(values[5])) outgoingKind = (OutgoingContactKind)values[5];
+                diagnosticSection = Mathf.Clamp(values[6], 0, 2);
+                if (ValidNavigationEnum<WizardStep>(values[7])) wizardStep = (WizardStep)values[7];
+                showAvatarContext = values[8] != 0;
+                showSetupGuide = values[9] != 0;
+                showPreflightDetails = values[10] != 0;
+            }
+            lastSavedNavigation = NavigationSnapshot();
+        }
+
+        private void SaveNavigationPreferences()
+        {
+            var snapshot = NavigationSnapshot();
+            if (snapshot == lastSavedNavigation) return;
+            EditorPrefs.SetString(NavigationPrefsKey(), snapshot);
+            lastSavedNavigation = snapshot;
+        }
+
+        private void NavigateFeature(StudioTab destination, Action selectSection = null)
+        {
+            tab = destination;
+            selectSection?.Invoke();
+            featureSearch = string.Empty;
+            scroll = Vector2.zero;
+            GUI.FocusControl(null);
+        }
+
+        private void DrawFeatureResult(string label, string keywords, Action navigate, ref int count)
+        {
+            var query = (featureSearchForPass ?? string.Empty).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (!query.All(word => (label + " " + keywords).IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)) return;
+            count++;
+            if (GUILayout.Button(label, GUILayout.Height(largeControls ? 35f : 27f)))
+                navigate();
+        }
+
+        private void DrawFeatureSearchResults()
+        {
+            featureSearchForPass = featureSearch;
+            var count = 0;
+            DrawFeatureResult("Avatar Setup / Preflight", "install wizard onboarding descriptor readiness parameter budget SDK VCC", () => NavigateFeature(StudioTab.Setup, () => { showAvatarContext = true; showSetupGuide = true; showPreflightDetails = true; }), ref count);
+            DrawFeatureResult("Outgoing / Attack", "contact weapon damage raycast projectile", () => NavigateFeature(StudioTab.Contacts, () => { contactsPage = ContactsPage.Outgoing; outgoingKind = OutgoingContactKind.Attack; }), ref count);
+            DrawFeatureResult("Outgoing / Magick", "spell cast contact raycast", () => NavigateFeature(StudioTab.Contacts, () => { contactsPage = ContactsPage.Outgoing; outgoingKind = OutgoingContactKind.Spell; }), ref count);
+            DrawFeatureResult("Outgoing / Technick", "ability contact raycast", () => NavigateFeature(StudioTab.Contacts, () => { contactsPage = ContactsPage.Outgoing; outgoingKind = OutgoingContactKind.Technick; }), ref count);
+            DrawFeatureResult("Outgoing / Item", "helpful potion contact raycast", () => NavigateFeature(StudioTab.Contacts, () => { contactsPage = ContactsPage.Outgoing; outgoingKind = OutgoingContactKind.Item; }), ref count);
+            DrawFeatureResult("Outgoing / Block", "parry shield guard", () => NavigateFeature(StudioTab.Contacts, () => { contactsPage = ContactsPage.Outgoing; outgoingKind = OutgoingContactKind.Blocking; }), ref count);
+            DrawFeatureResult("Outgoing / Debuff", "status burn silence freeze bind bleed", () => NavigateFeature(StudioTab.Contacts, () => { contactsPage = ContactsPage.Outgoing; outgoingKind = OutgoingContactKind.Debuff; }), ref count);
+            DrawFeatureResult("Incoming Receivers", "damage hit body head external helpful contacts", () => NavigateFeature(StudioTab.Contacts, () => contactsPage = ContactsPage.Incoming), ref count);
+            DrawFeatureResult("Resource FX", "HP MP mist curse diablos light corruption gauges", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Resources), ref count);
+            DrawFeatureResult("Magick Automation", "spell animation presentation", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Spells), ref count);
+            DrawFeatureResult("Technick Automation", "ability animation presentation", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Technicks), ref count);
+            DrawFeatureResult("Item Automation", "helpful physical item animation presentation", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Items), ref count);
+            DrawFeatureResult("Evasion Animations", "roll dodge evade", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Evasion), ref count);
+            DrawFeatureResult("FX Layers & Movement", "write defaults WD ON OFF movement lock iframe alignment", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Setup), ref count);
+            DrawFeatureResult("Expressions Menu", "menu editor submenu controls install", () => NavigateFeature(StudioTab.MenuBuilder), ref count);
+            DrawFeatureResult("Diagnostics / Parameters", "health resource parameter sync", () => NavigateFeature(StudioTab.Tools, () => { toolsPage = ToolsPage.Status; diagnosticSection = 0; }), ref count);
+            DrawFeatureResult("Diagnostics / Runtime Tests", "helpful items simulation status", () => NavigateFeature(StudioTab.Tools, () => { toolsPage = ToolsPage.Status; diagnosticSection = 1; }), ref count);
+            DrawFeatureResult("Diagnostics / Logs", "duplicate scripts operations audit", () => NavigateFeature(StudioTab.Tools, () => { toolsPage = ToolsPage.Status; diagnosticSection = 2; }), ref count);
+            DrawFeatureResult("Repair Center", "repair migrate paired contacts protocol animator integrity", () => NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Repair), ref count);
+            DrawFeatureResult("Preferences & Updates", "VCC package updater accessibility display settings", () => NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Display), ref count);
+            DrawFeatureResult("Backups & Restore", "undo recovery controller snapshot", () => NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Backups), ref count);
+            DrawFeatureResult("Help", "documentation manual guide support", () => NavigateFeature(StudioTab.Help), ref count);
+            if (count == 0) EditorGUILayout.LabelField("No matching feature.", wrappedLabel);
+        }
+
         private void DrawSidebarNavigation()
         {
             EditorGUILayout.BeginVertical(EditorStyles.helpBox, GUILayout.Width(SidebarWidth), GUILayout.ExpandHeight(true));
             EditorGUILayout.LabelField("WORKSPACES", cardTitleStyle);
             EditorGUILayout.Space(3f);
             sidebarScroll = EditorGUILayout.BeginScrollView(sidebarScroll, false, false, GUILayout.Width(SidebarWidth - 8f));
-            DrawSidebarButton("Avatar Setup", tab == StudioTab.Setup, () => tab = StudioTab.Setup);
-            DrawSidebarButton("Combat Contacts", tab == StudioTab.Contacts, () => tab = StudioTab.Contacts);
-            DrawSidebarButton("Avatar FX", tab == StudioTab.AnimatorSetup, () => tab = StudioTab.AnimatorSetup);
-            DrawSidebarButton("Expressions Menu", tab == StudioTab.MenuBuilder, () => tab = StudioTab.MenuBuilder);
-            DrawSidebarButton("Maintenance", tab == StudioTab.Tools, () => tab = StudioTab.Tools);
-            DrawSidebarButton("Help", tab == StudioTab.Help, () => tab = StudioTab.Help);
+            EditorGUILayout.BeginHorizontal();
+            featureSearch = EditorGUILayout.TextField(featureSearch ?? string.Empty);
+            if (GUILayout.Button("Clear", GUILayout.Width(45f))) { featureSearch = string.Empty; GUI.FocusControl(null); }
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.LabelField("Search features by name or keyword", wrappedLabel);
+            if (!string.IsNullOrWhiteSpace(featureSearch))
+                DrawFeatureSearchResults();
+            else
+            {
+                DrawSidebarButton("Avatar Setup", tab == StudioTab.Setup, () => tab = StudioTab.Setup);
+                DrawSidebarButton("Combat Contacts", tab == StudioTab.Contacts, () => tab = StudioTab.Contacts);
+                DrawSidebarButton("Avatar FX", tab == StudioTab.AnimatorSetup, () => tab = StudioTab.AnimatorSetup);
+                DrawSidebarButton("Expressions Menu", tab == StudioTab.MenuBuilder, () => tab = StudioTab.MenuBuilder);
+                DrawSidebarButton("Maintenance", tab == StudioTab.Tools, () => tab = StudioTab.Tools);
+                DrawSidebarButton("Help", tab == StudioTab.Help, () => tab = StudioTab.Help);
+            }
             EditorGUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
             EditorGUILayout.LabelField("v" + Version + " • " + BuildNumber, EditorStyles.centeredGreyMiniLabel);
-            EditorGUILayout.LabelField("QoL / VCC Preview 3", EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("QoL / VCC Preview 4", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndVertical();
         }
 
@@ -2622,7 +2748,9 @@ namespace StoriesOfYggdrasil.OSC
             if (showSetupGuide)
                 DrawGuidedSetupWizard();
 
-            DrawPreflightCard();
+            DrawSetupReadiness();
+            showPreflightDetails = EditorGUILayout.Foldout(showPreflightDetails, "Detailed preflight & budgets", true);
+            if (showPreflightDetails) DrawPreflightCard();
             DrawProtocolCompatibilityCard();
 
             showSetupDiagnostics = EditorGUILayout.Foldout(showSetupDiagnostics, "Health & Safety Diagnostics", true);
@@ -2705,6 +2833,60 @@ namespace StoriesOfYggdrasil.OSC
             }
         }
 
+        // Read-only checklist. No assets are created or repaired by inspecting readiness.
+        // Optional systems and runtime validation are separate from the required setup count.
+        private void DrawSetupReadiness()
+        {
+            BeginCard("Installation Readiness");
+            var scriptCount = AssetDatabase.FindAssets("StoriesOfYggdrasilOSCContactSystem t:MonoScript").Length;
+            var assignedParameters = avatarDescriptor != null && expressionParameters != null &&
+                avatarDescriptor.expressionParameters == expressionParameters;
+            var animatorParameters = fxController == null ? Array.Empty<AnimatorControllerParameter>() : fxController.parameters;
+            var expressionList = expressionParameters == null ? Array.Empty<VRCExpressionParameters.Parameter>() :
+                expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>();
+            var missingAnimator = BridgeParameters.Count(spec => animatorParameters.Count(p => p.name == spec.Name) != 1 ||
+                !animatorParameters.Any(p => p.name == spec.Name && p.type == spec.AnimatorType));
+            var missingExpression = BridgeParameters.Count(spec => expressionList.Count(p => p != null && p.name == spec.Name) != 1 ||
+                !expressionList.Any(p => p != null && p.name == spec.Name && p.valueType == spec.ExpressionType));
+            var required = new[]
+            {
+                new KeyValuePair<string, bool>("One tool script", scriptCount == 1),
+                new KeyValuePair<string, bool>("Avatar descriptor and root", avatarDescriptor != null && avatarRoot != null),
+                new KeyValuePair<string, bool>("Safe FX controller", IsSafeFxCopy(fxController)),
+                new KeyValuePair<string, bool>("Descriptor-assigned Expression Parameters", assignedParameters),
+                new KeyValuePair<string, bool>("Contacts SDK available", ContactTypesAvailable()),
+                new KeyValuePair<string, bool>("Bridge parameter names and types", missingAnimator == 0 && missingExpression == 0),
+                new KeyValuePair<string, bool>("Current core compatibility marker", fxController != null && expressionParameters != null && HasCurrentCompatibilityMarkerLayer())
+            };
+            var passed = required.Count(check => check.Value);
+            EditorGUI.ProgressBar(EditorGUILayout.GetControlRect(false, largeControls ? 28f : 20f),
+                passed / (float)required.Length, passed + " / " + required.Length + " structural checks");
+            foreach (var check in required)
+                EditorGUILayout.LabelField((check.Value ? "✓ " : "✕ ") + check.Key, wrappedLabel);
+            if (missingAnimator + missingExpression > 0)
+                EditorGUILayout.HelpBox("Missing, duplicate, or wrong-type bridge parameters: Animator " + missingAnimator +
+                    ", Expressions " + missingExpression + ". Use Setup / Repair; review diagnostics for exact details.", MessageType.Warning);
+            EditorGUILayout.LabelField("Optional: Expressions Menu " + (expressionsMenu == null ? "not assigned" : "assigned") +
+                " • Raycast SDK " + (RaycastTypeAvailable() ? "available" : "unavailable"), wrappedLabel);
+            EditorGUILayout.LabelField("Write Defaults for new states: " + (generatedWriteDefaults ? "ON" : "OFF"), wrappedLabel);
+            EditorGUILayout.LabelField("Installation source: " + (CanUseStandaloneUpdater() ? "Assets / standalone" : "Package-managed or unresolved"), wrappedLabel);
+            if (expressionParameters != null)
+            {
+                var used = SyncedExpressionCost(expressionList);
+                if (used > 256) EditorGUILayout.HelpBox("Synchronized parameter budget exceeded: " + used + " / 256.", MessageType.Error);
+                else if (used > 230) EditorGUILayout.HelpBox("Synchronized parameter budget is nearly full: " + used + " / 256.", MessageType.Warning);
+            }
+            DrawManagedResourceFxMissingWarning();
+            EditorGUILayout.HelpBox("Structural checklist only. Review Protocol Compatibility and run Build & Test, Desktop OSC, and multiplayer validation before relying on the avatar.", MessageType.Info);
+            if (GUILayout.Button("Open Repair Center"))
+            {
+                toolsPage = ToolsPage.Repair;
+                tab = StudioTab.Tools;
+                scroll = Vector2.zero;
+            }
+            EndCard();
+        }
+
         private void DrawPreflightCard()
         {
             BeginCard("Avatar Preflight");
@@ -2725,8 +2907,6 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUI.ProgressBar(rect, readiness, "Readiness " + Mathf.RoundToInt(readiness * 100f) + "% — " + passed + "/" + checks.Count);
             foreach (var check in checks)
                 EditorGUILayout.LabelField((check.Value ? "✓ " : "✕ ") + check.Key, wrappedLabel);
-
-            DrawManagedResourceFxMissingWarning();
 
             if (expressionParameters != null)
             {
@@ -5756,27 +5936,32 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.LabelField("Step " + ((int)wizardStep + 1) + " of 8 — " + wizardStep, cardTitleStyle);
             var progress = ((int)wizardStep + 1) / 8f;
             var rect = EditorGUILayout.GetControlRect(false, largeControls ? 28f : 20f);
-            EditorGUI.ProgressBar(rect, progress, Mathf.RoundToInt(progress * 100f) + "%");
+            EditorGUI.ProgressBar(rect, progress, "Step " + ((int)wizardStep + 1) + " / 8 (not installation readiness)");
 
             switch (wizardStep)
             {
                 case WizardStep.Avatar:
                     EditorGUILayout.LabelField("Assign the Avatar Descriptor and load its FX, Expression Parameters, menu, and root.", wrappedLabel);
+                    if (GUILayout.Button("Show avatar context")) showAvatarContext = true;
                     using (new EditorGUI.DisabledScope(avatarDescriptor == null))
                         if (GUILayout.Button("LOAD AVATAR CONTEXT")) LoadFromAvatarDescriptor();
                     break;
                 case WizardStep.Audit:
                     EditorGUILayout.LabelField("Run preflight, duplicate-script detection, health-system safety checks, parameter budget checks, and SDK capability checks.", wrappedLabel);
-                    DrawPreflightCard();
+                    EditorGUILayout.LabelField("The Installation Readiness checklist below shows current structural checks. Expand Detailed preflight for memory and SDK details.", wrappedLabel);
+                    if (GUILayout.Button("Show detailed preflight")) showPreflightDetails = true;
                     break;
                 case WizardStep.SafeFx:
-                    EditorGUILayout.LabelField("Create and assign a safe FX copy. The original controller remains untouched.", wrappedLabel);
+                    EditorGUILayout.LabelField("Create and assign a safe FX copy. The original controller remains untouched. Choose the Write Defaults convention before generating any Stories states.", wrappedLabel);
+                    DrawWriteDefaultsPreference();
                     using (new EditorGUI.DisabledScope(avatarDescriptor == null || fxController == null))
                         if (GUILayout.Button("CREATE / CONFIRM SAFE FX COPY")) EnsureSafeFxCopy(true);
                     break;
                 case WizardStep.Parameters:
-                    EditorGUILayout.LabelField("Install and repair the Stories OSC parameter contract and managed hook layers.", wrappedLabel);
-                    using (new EditorGUI.DisabledScope(fxController == null))
+                    EditorGUILayout.LabelField("Install and repair the Stories OSC parameter contract and managed hook layers. Existing states are not automatically converted.", wrappedLabel);
+                    DrawWriteDefaultsPreference();
+                    using (new EditorGUI.DisabledScope(avatarDescriptor == null || fxController == null ||
+                        expressionParameters == null || avatarDescriptor.expressionParameters != expressionParameters))
                         if (GUILayout.Button("INSTALL / REPAIR OSC HOOKS")) InstallAllBridgeHooks();
                     break;
                 case WizardStep.Menus:
@@ -5796,7 +5981,7 @@ namespace StoriesOfYggdrasil.OSC
                     }
                     break;
                 case WizardStep.Validate:
-                    EditorGUILayout.LabelField("Check services, parameter consistency, duplicate scripts, generated layers, menu limits, raycast support, and runtime health-state routing.", wrappedLabel);
+                    EditorGUILayout.LabelField("Review structural readiness below. Then use Build & Test and Desktop OSC to verify actual contact delivery and animation behavior. Wizard navigation does not certify installation.", wrappedLabel);
                     if (GUILayout.Button("OPEN DIAGNOSTICS"))
                     {
                         toolsPage = ToolsPage.Status;
@@ -5811,6 +5996,7 @@ namespace StoriesOfYggdrasil.OSC
             using (new EditorGUI.DisabledScope(wizardStep == WizardStep.Validate))
                 if (GUILayout.Button("Continue ▶")) wizardStep = (WizardStep)Mathf.Min((int)WizardStep.Validate, (int)wizardStep + 1);
             EditorGUILayout.EndHorizontal();
+            if (GUILayout.Button("Return to step 1")) wizardStep = WizardStep.Avatar;
             EndCard();
         }
 

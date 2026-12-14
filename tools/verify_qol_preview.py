@@ -9,7 +9,7 @@ s = source.decode("utf-8-sig")
 for marker in (
     'private const int OscProtocolVersion = 21;',
     'private const string BuildNumber = "TB19.3";',
-    'QoL / VCC Preview 3',
+    'QoL / VCC Preview 4',
     '"Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement"',
     'selectedPresentationIds = { -1, -1, -1 }',
     'visible.FindIndex(x => id(x) == selectedPresentationIds[slot])',
@@ -35,7 +35,7 @@ assert selection([1, 10], 2) == 0
 assert selection([10, 2, 1], 2) == 2
 assert selection([], 2) == 0
 assert selection([1, 2], -1) == 0
-print("QoL.3 source checks and exact-ID selection model passed; Unity/VCC runtime untested.")
+print("QoL.4 source checks and exact-ID selection model passed; Unity/VCC runtime untested.")
 
 # New-state preference still funnels through a single creation point.
 assert s.count(".AddState(") == 1
@@ -67,3 +67,29 @@ assert targets(managed, protected, local, values, True) == set()
 assert targets(managed, protected, local, values, False) == {"root", "nested"}
 assert values["foreign"] and not values["shared"] and not values["external"]
 print("Write Defaults scope and idempotence model passed. Unity runtime not tested.")
+
+# Navigation persistence and read-only routes.
+for marker in ('StoriesOSC.QoL.Navigation.v1.', 'AvatarContextProjectToken()',
+               'LoadNavigationPreferences();', 'SaveNavigationPreferences();',
+               'if (snapshot == lastSavedNavigation) return;',
+               'ValidNavigationEnum<AnimationPage>', 'fields.Length == values.Length',
+               'int.TryParse(fields[i], out values[i])', 'DrawFeatureSearchResults();',
+               'Avatar Context — ', 'Installation Readiness',
+               'Current core compatibility marker', 'not installation readiness',
+               'descriptor and root', 'DrawWriteDefaultsPreference();'):
+    assert marker in s, marker
+routes = s.split('private void DrawFeatureSearchResults()', 1)[1].split('private void DrawSidebarNavigation()', 1)[0]
+assert routes.count('DrawFeatureResult(') == 22
+assert 'InstallAllBridgeHooks(' not in routes
+assert 'RunManagedRepair(' not in routes
+assert 'EnsureSafeFxCopy(' not in routes
+assert 'SaveAssets(' not in routes
+readiness = s.split('private void DrawSetupReadiness()', 1)[1].split('private void DrawPreflightCard()', 1)[0]
+assert 'SaveAssets(' not in readiness and 'InstallAllBridgeHooks(' not in readiness
+assert 'passed / (float)required.Length' in readiness
+def matches(label, keywords, query):
+    return all(word in (label + " " + keywords).lower() for word in query.lower().split())
+assert matches("FX Layers & Movement", "write defaults WD ON OFF", "write off")
+assert not matches("FX Layers & Movement", "write defaults WD ON OFF", "repair menu")
+assert matches("Preferences & Updates", "VCC package updater", "vcc update")
+print("QoL.4 navigation and structural readiness checks passed. Runtime untested.")

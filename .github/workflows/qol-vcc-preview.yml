@@ -23,6 +23,6 @@ jobs:
           python tools/build_vpm_preview.py --output "$RUNNER_TEMP/soy-vpm-preview" --author-email 19701472+StarhunterUC@users.noreply.github.com
       - uses: actions/upload-artifact@v4
         with:
-          name: soy-qol-vcc-preview-3
+          name: soy-qol-vcc-preview-4
           path: ${{ runner.temp }}/soy-vpm-preview/
           if-no-files-found: error
