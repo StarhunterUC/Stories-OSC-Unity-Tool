@@ -11,7 +11,7 @@ from build_vpm_preview import PACKAGE, SCRIPT
 
 BASE = "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/"
 INDEX = BASE + "index.json"
-VERSION = "0.5.12-qol.6"
+VERSION = json.loads((Path(__file__).resolve().parents[1] / "unified-release.json").read_text())["package_version"]
 REPO_ID = PACKAGE + ".repo"
 VERSION_RE = re.compile(r"0\.5\.12-qol\.[1-9][0-9]*\Z")
 

@@ -32,6 +32,8 @@ namespace StoriesOfYggdrasil.OSC
     {
         private const string Version = "0.5.12";
         private const string BuildNumber = "TB19.3";
+        private const string DistributionVersion = "0.5.12-qol.7";
+        private const string DistributionReleaseTag = "v0.5.12-TB19.3-QoL.7";
         private const string BuildLabel = "Test Build 19.3 — Extended Combat Authority (SDK Receiver Compatibility)";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
@@ -1947,7 +1949,7 @@ namespace StoriesOfYggdrasil.OSC
 
             // The old fixed 88px badge truncated even v0.5.10 + TB18.2.
             // Size it to its contents, including accessibility font scaling.
-            var versionText = "v" + Version + " • " + BuildNumber;
+            var versionText = DistributionVersion;
             var versionWidth = Mathf.Ceil(badgeStyle.CalcSize(new GUIContent(versionText)).x) + 12f;
             versionWidth = Mathf.Max(120f, versionWidth);
             const float headerRightInset = 18f;
@@ -2638,7 +2640,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
             EditorGUILayout.LabelField("v" + Version + " • " + BuildNumber, EditorStyles.centeredGreyMiniLabel);
-            EditorGUILayout.LabelField("QoL / VCC Preview 5", EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("Distribution " + DistributionVersion, EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndVertical();
         }
 
@@ -11273,20 +11275,30 @@ namespace StoriesOfYggdrasil.OSC
             if (!CanUseStandaloneUpdater())
             {
                 EditorGUILayout.HelpBox("Package-managed or unresolved installation. The standalone updater is disabled. Use Creator Companion > Manage Project to install, update, or remove the package.", MessageType.Info);
-                EditorGUILayout.LabelField("Current Version", Version + " — " + BuildLabel);
+                EditorGUILayout.LabelField("Current Version", DistributionVersion);
+            EditorGUILayout.LabelField("Avatar compatibility", Version + " / " + BuildNumber);
                 if (GUILayout.Button("Open GitHub")) Application.OpenURL(GitHubRepositoryUrl);
                 EndCard();
                 return;
             }
             EditorGUILayout.LabelField("Repository", GitHubRepository);
-            EditorGUILayout.LabelField("Current Version", Version + " — " + BuildLabel);
+            EditorGUILayout.LabelField("Current Version", DistributionVersion);
+            EditorGUILayout.LabelField("Avatar compatibility", Version + " / " + BuildNumber);
             EditorGUILayout.LabelField("Status", updateStatus, wrappedLabel);
             EditorGUILayout.LabelField("Last checked", updateLastChecked, wrappedLabel);
             EditorGUI.BeginChangeCheck();
-            updateChannel = (UpdateChannel)EditorGUILayout.EnumPopup("Update Channel", updateChannel);
+            var previousChannel = updateChannel;
+            using (new EditorGUI.DisabledScope(updateRequest != null || updateDownloadRequest != null || updateChecksumRequest != null))
+                updateChannel = (UpdateChannel)EditorGUILayout.EnumPopup("Update Channel", updateChannel);
             autoCheckUpdates = EditorGUILayout.ToggleLeft("Automatically check GitHub Releases every 6 hours while this window is open", autoCheckUpdates);
             if (EditorGUI.EndChangeCheck())
             {
+                if (previousChannel != updateChannel)
+                {
+                    latestRelease = null;
+                    updateAvailable = false;
+                    updateStatus = "Check for updates on the selected channel.";
+                }
                 SaveEditorPreferences();
                 nextBackgroundUpdateCheckAt = EditorApplication.timeSinceStartup + 0.1d;
             }
@@ -11311,7 +11323,8 @@ namespace StoriesOfYggdrasil.OSC
         {
             updateStatus = EditorPrefs.GetString("StoriesOSC.v058.TB5.UpdateStatus", "Waiting for background check");
             updateLastChecked = EditorPrefs.GetString("StoriesOSC.v058.TB5.UpdateLastChecked", "Never");
-            updateAvailable = EditorPrefs.GetBool("StoriesOSC.v058.TB5.UpdateAvailable", false);
+            // Cached availability is not authorization to install a stale or unverified release.
+            updateAvailable = false;
         }
 
         private void SaveCachedUpdateState()
@@ -11327,10 +11340,12 @@ namespace StoriesOfYggdrasil.OSC
             if (updateRequest != null || updateDownloadRequest != null || updateChecksumRequest != null)
                 return;
             updateCheckWasManual = manual;
+            latestRelease = null;
+            updateAvailable = false;
             updateStatus = "Checking GitHub Releases...";
             var apiUrl = updateChannel == UpdateChannel.Stable
                 ? GitHubLatestReleaseApi
-                : "https://api.github.com/repos/" + GitHubRepository + "/releases?per_page=10";
+                : "https://api.github.com/repos/" + GitHubRepository + "/releases?per_page=100";
             updateRequest = UnityWebRequest.Get(apiUrl);
             updateRequest.SetRequestHeader("Accept", "application/vnd.github+json");
             updateRequest.SetRequestHeader("User-Agent", "Stories-Of-Yggdrasil-OSC-Unity-Tool/" + Version);
@@ -11374,10 +11389,12 @@ namespace StoriesOfYggdrasil.OSC
                 {
                     var wrapper = JsonUtility.FromJson<GitHubReleaseList>("{\"items\":" + request.downloadHandler.text + "}");
                     latestRelease = wrapper != null && wrapper.items != null
-                        ? wrapper.items.FirstOrDefault(item => item != null && !item.draft)
+                        ? wrapper.items.Where(IsCompatibleUpdaterRelease)
+                            .OrderByDescending(item => item.tag_name, Comparer<string>.Create(CompareReleaseTags))
+                            .FirstOrDefault()
                         : null;
                 }
-                if (latestRelease == null || string.IsNullOrWhiteSpace(latestRelease.tag_name) || latestRelease.draft || (updateChannel == UpdateChannel.Stable && latestRelease.prerelease))
+                if (!IsCompatibleUpdaterRelease(latestRelease) || (updateChannel == UpdateChannel.Stable && latestRelease.prerelease))
                 {
                     updateStatus = "No compatible release information was returned.";
                     return;
@@ -11385,8 +11402,8 @@ namespace StoriesOfYggdrasil.OSC
 
                 var latestVersion = latestRelease.tag_name.Trim().TrimStart('v', 'V');
                 updateAvailable = updateChannel == UpdateChannel.Stable
-                    ? CompareVersions(latestVersion, Version) > 0
-                    : CompareReleaseTags(latestRelease.tag_name, "v" + Version + "-" + BuildNumber) > 0;
+                    ? CompareReleaseTags(latestRelease.tag_name, DistributionReleaseTag) > 0
+                    : CompareReleaseTags(latestRelease.tag_name, DistributionReleaseTag) > 0;
                 updateStatus = updateAvailable
                     ? "Update available — version " + latestVersion + "."
                     : "Up to date — latest release is " + latestVersion + ".";
@@ -11437,7 +11454,7 @@ namespace StoriesOfYggdrasil.OSC
         private void BeginUpdateDownload()
         {
             if (!CanUseStandaloneUpdater()) return;
-            if (latestRelease == null || latestRelease.assets == null || updateDownloadRequest != null || updateChecksumRequest != null)
+            if (!updateAvailable || !IsCompatibleUpdaterRelease(latestRelease) || updateRequest != null || updateDownloadRequest != null || updateChecksumRequest != null)
             {
                 EditorUtility.DisplayDialog(
                     "Stories OSC Updater",
@@ -11447,15 +11464,7 @@ namespace StoriesOfYggdrasil.OSC
             }
 
             var asset = latestRelease.assets.FirstOrDefault(item =>
-                item != null && item.name != null &&
-                item.name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) &&
-                item.name.IndexOf("StoriesOfYggdrasilOSCContactSystem", StringComparison.OrdinalIgnoreCase) >= 0);
-            if (asset == null)
-            {
-                asset = latestRelease.assets.FirstOrDefault(item =>
-                    item != null && item.name != null &&
-                    item.name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
-            }
+                item != null && item.name == "StoriesOfYggdrasilOSCContactSystem.cs");
             if (asset == null || string.IsNullOrWhiteSpace(asset.browser_download_url))
             {
                 EditorUtility.DisplayDialog(
@@ -11491,9 +11500,7 @@ namespace StoriesOfYggdrasil.OSC
                     throw new InvalidDataException("The updater downloaded an empty source payload.");
                 var checksumAsset = latestRelease != null && latestRelease.assets != null
                     ? latestRelease.assets.FirstOrDefault(item => item != null && item.name != null &&
-                        (item.name.Equals(updateDownloadAssetName + ".sha256", StringComparison.OrdinalIgnoreCase) ||
-                         (item.name.StartsWith(Path.GetFileNameWithoutExtension(updateDownloadAssetName), StringComparison.OrdinalIgnoreCase) &&
-                          item.name.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))))
+                        item.name.Equals(updateDownloadAssetName + ".sha256", StringComparison.OrdinalIgnoreCase))
                     : null;
                 if (checksumAsset == null || string.IsNullOrWhiteSpace(checksumAsset.browser_download_url))
                     throw new InvalidDataException("The release does not contain the required SHA256 asset for " + updateDownloadAssetName + ".");
@@ -11617,22 +11624,40 @@ namespace StoriesOfYggdrasil.OSC
             return 0;
         }
 
-        private static int CompareReleaseTags(string left, string right)
+        private static bool TryReleaseOrder(string tag, out int[] parts)
         {
-            var versionCompare = CompareVersions(left, right);
-            if (versionCompare != 0)
-                return versionCompare;
-            return TestBuildNumber(left).CompareTo(TestBuildNumber(right));
+            parts = new int[7];
+            var match = System.Text.RegularExpressions.Regex.Match(tag ?? string.Empty,
+                @"^[vV]?(\d+)\.(\d+)\.(\d+)(?:-TB(\d+)(?:\.(\d+))?(?:-QoL\.(\d+))?)?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!match.Success) return false;
+            for (var i = 1; i <= 3; i++)
+                if (!int.TryParse(match.Groups[i].Value, out parts[i - 1])) return false;
+            parts[3] = match.Groups[4].Success ? 0 : 1; // stable sorts above its prereleases
+            for (var i = 4; i <= 6; i++)
+                if (match.Groups[i].Success && !int.TryParse(match.Groups[i].Value, out parts[i])) return false;
+            return true;
         }
 
-        private static int TestBuildNumber(string value)
+        private static bool IsCompatibleUpdaterRelease(GitHubReleaseInfo release)
         {
-            var match = System.Text.RegularExpressions.Regex.Match(
-                value ?? string.Empty,
-                @"(?:TB|Test[ _-]*Build)[._ -]*(\d+)",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            int number;
-            return match.Success && int.TryParse(match.Groups[1].Value, out number) ? number : 0;
+            int[] order;
+            if (release == null || release.draft || !TryReleaseOrder(release.tag_name, out order) ||
+                release.prerelease != (order[3] == 0) || release.assets == null) return false;
+            const string sourceName = "StoriesOfYggdrasilOSCContactSystem.cs";
+            return release.assets.Any(asset => asset != null && asset.name == sourceName && !string.IsNullOrEmpty(asset.browser_download_url)) &&
+                release.assets.Any(asset => asset != null && asset.name == sourceName + ".sha256" && !string.IsNullOrEmpty(asset.browser_download_url));
+        }
+
+        private static int CompareReleaseTags(string left, string right)
+        {
+            int[] a, b;
+            var leftValid = TryReleaseOrder(left, out a);
+            var rightValid = TryReleaseOrder(right, out b);
+            if (!leftValid || !rightValid) return leftValid.CompareTo(rightValid);
+            for (var i = 0; i < a.Length; i++)
+                if (a[i] != b[i]) return a[i].CompareTo(b[i]);
+            return 0;
         }
 
         private static int[] ParseVersion(string value)

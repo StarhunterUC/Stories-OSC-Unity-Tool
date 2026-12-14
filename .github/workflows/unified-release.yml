@@ -1,0 +1,113 @@
+name: Unified Unity experimental release
+on:
+  push:
+    branches: [feature/tb19-qol-vcc-preview]
+    paths: ['unified-release.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: soy-unified-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/feature/tb19-qol-vcc-preview'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify source and build both channels twice
+        run: |
+          python tools/verify_tb19_spell_prototype.py
+          python tools/verify_tb19_technick_prototype.py
+          python tools/verify_tb19_feature_publisher.py
+          python tools/verify_tb18_2_contact_routing.py
+          python tools/verify_qol_preview.py
+          python tools/test_unified_release.py
+          python tools/build_unified_release.py --output "$RUNNER_TEMP/unified"
+          python tools/build_unified_release.py --output "$RUNNER_TEMP/repeat"
+          diff -r "$RUNNER_TEMP/unified" "$RUNNER_TEMP/repeat"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soy-unified-release
+          path: ${{ runner.temp }}/unified/
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/feature/tb19-qol-vcc-preview'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: soy-unified-release
+          path: ${{ runner.temp }}/unified
+      - name: Publish approved experimental release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(jq -r .publish unified-release.json)" != true ]]; then echo "Build-only release."; exit 0; fi
+          tag="$(jq -r .release_tag unified-release.json)"
+          version="$(jq -r .package_version unified-release.json)"
+          [[ "$(jq -r .channel unified-release.json)" == experimental ]]
+          [[ "$tag" =~ ^v0\.5\.12-TB19\.3-QoL\.[1-9][0-9]*$ ]]
+          stable="$(gh api repos/"$GITHUB_REPOSITORY"/releases/latest --jq .tag_name)"
+          manual="$RUNNER_TEMP/unified/manual"
+          dest="$RUNNER_TEMP/vcc-public"
+          git fetch origin refs/heads/vcc-packages:refs/remotes/origin/vcc-packages
+          git worktree add --detach "$dest" refs/remotes/origin/vcc-packages
+          python tools/publish_vpm_raw.py --preview "$RUNNER_TEMP/unified/vpm" --destination "$dest"
+          # Draft is staged before exposing VCC. Never overwrite existing assets or tags.
+          if gh release view "$tag" --json isDraft,isPrerelease,targetCommitish > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            [[ "$(jq -r .isPrerelease "$RUNNER_TEMP/release.json")" == true ]]
+            [[ "$(jq -r .targetCommitish "$RUNNER_TEMP/release.json")" == "$GITHUB_SHA" ]]
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Stories OSC Unity Tool $version — EXPERIMENTAL" --notes-file UNIFIED_RELEASE_NOTES.md --draft --prerelease --latest=false
+          fi
+          mkdir -p "$RUNNER_TEMP/release-check"
+          for asset in "$manual"/*; do
+            name="$(basename "$asset")"
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+              gh release download "$tag" --pattern "$name" --dir "$RUNNER_TEMP/release-check"
+              cmp "$asset" "$RUNNER_TEMP/release-check/$name"
+            else
+              [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]]
+              gh release upload "$tag" "$asset"
+              gh release download "$tag" --pattern "$name" --dir "$RUNNER_TEMP/release-check"
+              cmp "$asset" "$RUNNER_TEMP/release-check/$name"
+            fi
+          done
+          git -C "$dest" config user.name "github-actions[bot]"
+          git -C "$dest" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$dest" add -- index.json README.md packages/
+          if ! git -C "$dest" diff --cached --quiet; then
+            git -C "$dest" commit -m "Publish unified VCC preview $version"
+            git -C "$dest" push origin HEAD:refs/heads/vcc-packages
+          fi
+          raw="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/vcc-packages"
+          zip="com.storiesofyggdrasil.osc-$version.zip"
+          for attempt in {1..8}; do
+            if curl -fsSL "$raw/index.json" -o "$RUNNER_TEMP/live-index" && cmp -s "$dest/index.json" "$RUNNER_TEMP/live-index" && curl -fsSL "$raw/packages/$zip" -o "$RUNNER_TEMP/live-vpm.zip" && cmp -s "$RUNNER_TEMP/unified/vpm/$zip" "$RUNNER_TEMP/live-vpm.zip"; then break; fi
+            [[ "$attempt" != 8 ]] || exit 1
+            sleep 3
+          done
+          if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+          fi
+          [[ "$(gh api repos/"$GITHUB_REPOSITORY"/releases/latest --jq .tag_name)" == "$stable" ]]
+          curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/StoriesOfYggdrasilOSCContactSystem.cs" -o "$RUNNER_TEMP/live-source.cs"
+          cmp "$manual/StoriesOfYggdrasilOSCContactSystem.cs" "$RUNNER_TEMP/live-source.cs"
+          curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/StoriesOfYggdrasilOSCContactSystem.cs.sha256" -o "$RUNNER_TEMP/live-source.sha256"
+          cmp "$manual/StoriesOfYggdrasilOSCContactSystem.cs.sha256" "$RUNNER_TEMP/live-source.sha256"
+          echo "Both distribution channels verified; stable release remains $stable."

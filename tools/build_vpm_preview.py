@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import urlparse
 
 PACKAGE = "com.storiesofyggdrasil.osc"
-VERSION = "0.5.12-qol.5"
+VERSION = "0.5.12-qol.7"
 SCRIPT = "StoriesOfYggdrasilOSCContactSystem.cs"
 ASSET = Path("Assets/Stories Of Yggdrasil/Editor") / SCRIPT
 REPO = "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
@@ -29,11 +29,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--author-email", required=True)
-    parser.add_argument("--package-version", choices=[VERSION, "0.5.12-qol.6"], default=VERSION)
+    parser.add_argument("--package-version", default=VERSION)
     parser.add_argument("--download-url", default=f"https://starhunteruc.github.io/Stories-OSC-Unity-Tool/packages/{ZIP}")
     parser.add_argument("--listing-url", help="Only supply when preparing a candidate remote listing; no hosting is performed.")
     args = parser.parse_args()
     package_version = args.package_version
+    import re
+    if not re.fullmatch(r"0\.5\.12-qol\.[1-9][0-9]*", package_version):
+        parser.error("Expected experimental QoL version")
     zip_name = f"{PACKAGE}-{package_version}.zip"
     if package_version != VERSION and (not args.listing_url or zip_name not in args.download_url):
         parser.error("Alternate package version requires matching explicit download and listing URLs")
@@ -41,7 +44,7 @@ def main():
     src = (root / SCRIPT).read_bytes()
     if src != (root / ASSET).read_bytes():
         raise SystemExit("Source copies differ")
-    if b"QoL / VCC Preview 5" not in src or b"CanUseStandaloneUpdater" not in src:
+    if (f'private const string DistributionVersion = "{package_version}";'.encode() not in src or b"CanUseStandaloneUpdater" not in src):
         raise SystemExit("Wrong source baseline")
     if "@" not in args.author_email:
         raise SystemExit("Supply the approved public package contact email")
