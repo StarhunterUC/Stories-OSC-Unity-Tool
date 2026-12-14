@@ -1,7 +1,7 @@
-# QoL.7 — unified experimental distribution
+# QoL.8 — Season II branding
 
-All five QoL patches and the VCC integration are included. The standalone updater now distinguishes release revisions, selects the newest recognized complete release rather than relying on API ordering, requires the canonical C# and matching SHA-256 asset, and invalidates stale update authorization when switching channels. VCC-managed installations must update via Creator Companion; the standalone updater is disabled for them.
+Uses the actual Season II website title artwork and site icon, captured from https://storiesofyggdrasil.com/ and embedded in the standalone/VCC editor source. Palette: crimson #B63331, antique gold #E2B66A, charcoal and warm ivory. Header, navigation, version badge and sidebar artwork updated. Accessibility modes retained; light-skin card titles use a darker color. Artwork is offline and transient, not generated into avatar folders. Avatar Setup now has a direct shortcut to Write Defaults audit/conversion.
 
-VCC version: 0.5.12-qol.7. GitHub release: v0.5.12-TB19.3-QoL.7. Avatar compatibility remains v0.5.12 TB19.3, Protocol 21, minimum Desktop 0.8.22-prebuild.15. Stable v0.5.11 is unchanged. This preview is not the separate combat TB19.4 recovery or a merge of the outstanding development branches.
+No combat, Animator generation, Contact, registry, Write Defaults conversion or runtime protocol changes. Distribution 0.5.12-qol.8; TB19.3/Protocol 21 compatibility unchanged. User reported the preceding Unity build working; this visual update still needs a real Unity compile/visual check. Stable v0.5.11 unchanged.
 
-Use a duplicate avatar project. Actual Unity compilation and multiplayer regression tests are pending. If moving from standalone to VCC, close Unity, back up the project, and move only the old editor script and its meta outside the project. Preserve generated assets. Do not install two script copies.
+Use the existing VCC repository or standalone Test Builds updater. Do not install both copies. Use a duplicate project for testing.

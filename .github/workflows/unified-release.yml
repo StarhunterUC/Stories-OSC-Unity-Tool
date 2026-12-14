@@ -26,6 +26,7 @@ jobs:
           python tools/verify_tb18_2_contact_routing.py
           python tools/verify_qol_preview.py
           python tools/test_unified_release.py
+          python tools/test_season2_branding.py
           python tools/build_unified_release.py --output "$RUNNER_TEMP/unified"
           python tools/build_unified_release.py --output "$RUNNER_TEMP/repeat"
           diff -r "$RUNNER_TEMP/unified" "$RUNNER_TEMP/repeat"
