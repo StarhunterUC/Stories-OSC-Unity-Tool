@@ -1,0 +1,39 @@
+{
+  "source": "https://storiesofyggdrasil.com/",
+  "assets": [
+    {
+      "name": "brand-00",
+      "alt": "site icon",
+      "class": "icon",
+      "kind": "icon",
+      "original_size": [
+        64,
+        64
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "original_sha256": "e67fef177dabe6e9a2e04aed60c84de197bad15d9ef586002df6e25f26fec63d",
+      "png_sha256": "5b484742dafcfc12f7bcefa55ba821e4132f66194073246145d07de4ab9190c5",
+      "png_bytes": 10727
+    },
+    {
+      "name": "brand-01",
+      "alt": "Stories of Yggdrasil",
+      "class": "soy-title-art",
+      "kind": "img",
+      "original_size": [
+        1000,
+        750
+      ],
+      "size": [
+        320,
+        240
+      ],
+      "original_sha256": "9824088bf31668d86a179c21ab5e742a5ba321015386b818f098e12664f70682",
+      "png_sha256": "509e2bcc165ebdba17a8e9741cc34555d2daaac8eb9345e3573160b298f7fb6b",
+      "png_bytes": 127073
+    }
+  ]
+}
