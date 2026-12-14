@@ -37,3 +37,5 @@ try {
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
 }
+# Negative fixture exit codes have been explicitly asserted; do not propagate the last expected failure.
+exit 0

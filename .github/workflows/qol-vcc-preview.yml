@@ -52,12 +52,14 @@ jobs:
       - name: Test local validation helper against synthetic projects
         shell: pwsh
         run: ./tools/Test-SoY-QoL-Fixtures.ps1 -PreviewPath (Join-Path $env:RUNNER_TEMP 'soy-vpm-preview')
+      - name: Stage local validation kit
+        run: |
+          mkdir -p "$RUNNER_TEMP/soy-qol-local-validation"
+          cp tools/Test-SoY-QoL.ps1 VCC_LOCAL_VALIDATION.md "$RUNNER_TEMP/soy-qol-local-validation/"
       - uses: actions/upload-artifact@v4
         with:
           name: soy-qol-local-validation
-          path: |
-            tools/Test-SoY-QoL.ps1
-            VCC_LOCAL_VALIDATION.md
+          path: ${{ runner.temp }}/soy-qol-local-validation/
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
         if: vars.SOY_VCC_PUBLISH_PREVIEW == 'true'
