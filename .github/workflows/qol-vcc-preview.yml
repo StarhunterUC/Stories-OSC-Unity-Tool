@@ -1,0 +1,27 @@
+name: QoL VCC Preview (no publishing)
+on:
+  push:
+    branches: [feature/tb19-qol-vcc-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Static verification and package build
+        run: |
+          python tools/verify_tb19_spell_prototype.py
+          python tools/verify_tb19_technick_prototype.py
+          python tools/verify_tb19_feature_publisher.py
+          python tools/verify_tb18_2_contact_routing.py
+          python tools/build_vpm_preview.py --output "$RUNNER_TEMP/soy-vpm-preview" --author-email 19701472+StarhunterUC@users.noreply.github.com
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soy-qol-vcc-preview
+          path: ${{ runner.temp }}/soy-vpm-preview/
+          if-no-files-found: error

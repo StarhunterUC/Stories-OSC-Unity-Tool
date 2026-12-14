@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Build a local VPM preview and an unpublished candidate listing from the canonical script."""
+from pathlib import Path
+import argparse
+import hashlib
+import json
+import shutil
+import tempfile
+import zipfile
+from urllib.parse import urlparse
+
+PACKAGE = "com.storiesofyggdrasil.osc"
+VERSION = "0.5.12-qol.1"
+SCRIPT = "StoriesOfYggdrasilOSCContactSystem.cs"
+ASSET = Path("Assets/Stories Of Yggdrasil/Editor") / SCRIPT
+REPO = "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+ZIP = f"{PACKAGE}-{VERSION}.zip"
+
+def dump(p, value):
+    p.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+def https(value):
+    p = urlparse(value)
+    if p.scheme != "https" or not p.netloc:
+        raise ValueError("An HTTPS URL is required")
+    return value
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--author-email", required=True)
+    parser.add_argument("--download-url", default=f"{REPO}/releases/download/v0.5.12-QoL.1/{ZIP}")
+    parser.add_argument("--listing-url", help="Only supply when preparing a candidate remote listing; no hosting is performed.")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    src = (root / SCRIPT).read_bytes()
+    if src != (root / ASSET).read_bytes():
+        raise SystemExit("Source copies differ")
+    if b"QoL / VCC Preview 1" not in src or b"CanUseStandaloneUpdater" not in src:
+        raise SystemExit("Wrong source baseline")
+    if "@" not in args.author_email:
+        raise SystemExit("Supply the approved public package contact email")
+    manifest = {
+        "name": PACKAGE, "displayName": "Stories of Yggdrasil OSC Tool",
+        "version": VERSION, "unity": "2022.3",
+        "description": "Avatar OSC authoring and repair tools. Experimental QoL preview.",
+        "author": {"name": "Stories of Yggdrasil", "email": args.author_email, "url": REPO},
+        "vpmDependencies": {"com.vrchat.avatars": ">=3.10.3 <4.0.0"},
+        "url": https(args.download_url), "changelogUrl": REPO + "/releases"
+    }
+    # Do not declare legacyFolders or legacyFiles: user-created avatar assets
+    # live beside the old script. Migration is explicit and backed up.
+    asmdef = {
+        "name": "StoriesOfYggdrasil.OSC.Editor",
+        "rootNamespace": "StoriesOfYggdrasil.OSC",
+        "references": ["VRC.SDK3A", "VRC.SDKBase"],
+        "includePlatforms": ["Editor"], "autoReferenced": True
+    }
+    out = args.output.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    package = out / PACKAGE
+    if package.exists() or (out / ZIP).exists() or (out / "index.candidate.json").exists():
+        raise SystemExit("Output already contains a preview; choose an empty output directory")
+    with tempfile.TemporaryDirectory() as temp:
+        stage = Path(temp) / PACKAGE
+        editor = stage / "Editor"
+        editor.mkdir(parents=True)
+        dump(stage / "package.json", manifest)
+        dump(editor / "StoriesOfYggdrasil.OSC.Editor.asmdef", asmdef)
+        (editor / SCRIPT).write_bytes(src)
+        # Stable deterministic GUIDs for package-owned files. The script GUID
+        # deliberately differs from legacy imports, which must be removed first.
+        for rel, folder in [("Editor", True), ("Editor/" + SCRIPT, False), ("Editor/StoriesOfYggdrasil.OSC.Editor.asmdef", False)]:
+            p = stage / rel
+            guid = hashlib.sha256((PACKAGE + "/" + rel).encode()).hexdigest()[:32]
+            if folder:
+                body = "folderAsset: yes\nDefaultImporter:\n  externalObjects: {}\n"
+            elif rel.endswith(".cs"):
+                body = "MonoImporter:\n  externalObjects: {}\n  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n"
+            else:
+                body = "AssemblyDefinitionImporter:\n  externalObjects: {}\n"
+            p.with_name(p.name + ".meta").write_text("fileFormatVersion: 2\nguid: " + guid + "\n" + body, encoding="utf-8")
+        shutil.copy2(root / "VCC_QOL_PREVIEW.md", stage / "README.md")
+        with zipfile.ZipFile(out / ZIP, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(stage.rglob("*")):
+                if p.is_file():
+                    z.write(p, p.relative_to(stage).as_posix())
+        shutil.copytree(stage, package)
+    digest = hashlib.sha256((out / ZIP).read_bytes()).hexdigest()
+    (out / (ZIP + ".sha256")).write_text(f"{digest}  {ZIP}\n", encoding="ascii")
+    if args.listing_url:
+        listing = {"name": "Stories of Yggdrasil Packages", "id": PACKAGE + ".repo",
+                   "url": https(args.listing_url), "author": "Stories of Yggdrasil",
+                   "packages": {PACKAGE: {"versions": {VERSION: dict(manifest, zipSHA256=digest)}}}}
+        dump(out / "index.candidate.json", listing)
+    with zipfile.ZipFile(out / ZIP) as z:
+        assert z.read("Editor/" + SCRIPT) == src
+        assert z.testzip() is None
+        assert json.loads(z.read("package.json")) == manifest
+        assert len([n for n in z.namelist() if n.endswith(".cs")]) == 1
+        assert all(not n.startswith("Assets/") for n in z.namelist())
+    print("Built local VCC user package:", package)
+    print("Archive SHA256:", digest)
+    print("No release or repository listing has been published.")
+
+if __name__ == "__main__":
+    main()

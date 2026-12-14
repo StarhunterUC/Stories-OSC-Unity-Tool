@@ -1515,11 +1515,6 @@ namespace StoriesOfYggdrasil.OSC
         private const float SidebarWidth = 218f;
         private Vector2 sidebarScroll;
         private bool showAvatarContext = true;
-        private bool navAvatarExpanded = true;
-        private bool navContactsExpanded = true;
-        private bool navAnimationsExpanded = true;
-        private bool navMaintenanceExpanded = true;
-        private bool navSupportExpanded = true;
 
         // v0.5.10 accessibility, navigation, raycast, and managed-repair preferences.
         private TextScaleMode textScaleMode = TextScaleMode.Normal;
@@ -1741,6 +1736,7 @@ namespace StoriesOfYggdrasil.OSC
 
         private void BackgroundMonitorTick()
         {
+            if (!CanUseStandaloneUpdater()) return;
             var now = EditorApplication.timeSinceStartup;
             if (autoCheckUpdates && now >= nextBackgroundUpdateCheckAt && updateRequest == null && updateDownloadRequest == null && updateChecksumRequest == null)
             {
@@ -1950,7 +1946,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUI.DrawRect(versionRect, colorVisionMode == ColorVisionMode.HighContrast ? Color.black : new Color(0.18f, 0.10f, 0.28f));
             GUI.Label(versionRect, versionText, badgeStyle);
 
-            if (updateAvailable)
+            if (CanUseStandaloneUpdater() && updateAvailable)
             {
                 // Put update notification below the badge rather than overlapping
                 // it or squeezing the title to fit two right-hand badges.
@@ -2494,111 +2490,32 @@ namespace StoriesOfYggdrasil.OSC
         private void DrawSidebarNavigation()
         {
             EditorGUILayout.BeginVertical(EditorStyles.helpBox, GUILayout.Width(SidebarWidth), GUILayout.ExpandHeight(true));
-            EditorGUILayout.LabelField("CATEGORIES", cardTitleStyle);
+            EditorGUILayout.LabelField("WORKSPACES", cardTitleStyle);
             EditorGUILayout.Space(3f);
-
             sidebarScroll = EditorGUILayout.BeginScrollView(sidebarScroll, false, false, GUILayout.Width(SidebarWidth - 8f));
-
-            DrawSidebarCategory("AVATAR", ref navAvatarExpanded);
-            if (navAvatarExpanded)
-                DrawSidebarButton("Setup & Preflight", tab == StudioTab.Setup, () => tab = StudioTab.Setup);
-
-            DrawSidebarCategory("COMBAT CONTACTS", ref navContactsExpanded);
-            if (navContactsExpanded)
-            {
-                DrawSidebarButton("Outgoing", tab == StudioTab.Contacts && contactsPage == ContactsPage.Outgoing, () =>
-                {
-                    contactsPage = ContactsPage.Outgoing;
-                    tab = StudioTab.Contacts;
-                });
-                DrawSidebarButton("Incoming", tab == StudioTab.Contacts && contactsPage == ContactsPage.Incoming, () =>
-                {
-                    contactsPage = ContactsPage.Incoming;
-                    tab = StudioTab.Contacts;
-                });
-            }
-
-            DrawSidebarCategory("AVATAR FX", ref navAnimationsExpanded);
-            if (navAnimationsExpanded)
-            {
-                DrawSidebarButton("Resource FX", tab == StudioTab.AnimatorSetup && animationPage == AnimationPage.Resources, () =>
-                {
-                    animationPage = AnimationPage.Resources;
-                    tab = StudioTab.AnimatorSetup;
-                });
-                DrawSidebarButton("Spell Automation", tab == StudioTab.AnimatorSetup && animationPage == AnimationPage.Spells, () =>
-                {
-                    animationPage = AnimationPage.Spells;
-                    tab = StudioTab.AnimatorSetup;
-                });
-                DrawSidebarButton("Technick Automation", tab == StudioTab.AnimatorSetup && animationPage == AnimationPage.Technicks, () =>
-                {
-                    animationPage = AnimationPage.Technicks;
-                    tab = StudioTab.AnimatorSetup;
-                });
-                DrawSidebarButton("Item Automation", tab == StudioTab.AnimatorSetup && animationPage == AnimationPage.Items, () =>
-                {
-                    animationPage = AnimationPage.Items;
-                    tab = StudioTab.AnimatorSetup;
-                });
-                DrawSidebarButton("Evasion Animations", tab == StudioTab.AnimatorSetup && animationPage == AnimationPage.Evasion, () =>
-                {
-                    animationPage = AnimationPage.Evasion;
-                    tab = StudioTab.AnimatorSetup;
-                });
-                DrawSidebarButton("FX Layers & Movement", tab == StudioTab.AnimatorSetup && animationPage == AnimationPage.Setup, () =>
-                {
-                    animationPage = AnimationPage.Setup;
-                    tab = StudioTab.AnimatorSetup;
-                });
-                DrawSidebarButton("Manual Menu Editor", tab == StudioTab.MenuBuilder, () => tab = StudioTab.MenuBuilder);
-            }
-
-            DrawSidebarCategory("MAINTENANCE", ref navMaintenanceExpanded);
-            if (navMaintenanceExpanded)
-            {
-                DrawSidebarButton("Diagnostics", tab == StudioTab.Tools && toolsPage == ToolsPage.Status, () =>
-                {
-                    toolsPage = ToolsPage.Status;
-                    tab = StudioTab.Tools;
-                });
-                DrawSidebarButton("Repair Center", tab == StudioTab.Tools && toolsPage == ToolsPage.Repair, () =>
-                {
-                    toolsPage = ToolsPage.Repair;
-                    tab = StudioTab.Tools;
-                });
-                DrawSidebarButton("Display", tab == StudioTab.Tools && toolsPage == ToolsPage.Display, () =>
-                {
-                    toolsPage = ToolsPage.Display;
-                    tab = StudioTab.Tools;
-                });
-                DrawSidebarButton("Backups & Restore", tab == StudioTab.Tools && toolsPage == ToolsPage.Backups, () =>
-                {
-                    toolsPage = ToolsPage.Backups;
-                    tab = StudioTab.Tools;
-                });
-            }
-
-            DrawSidebarCategory("SUPPORT", ref navSupportExpanded);
-            if (navSupportExpanded)
-                DrawSidebarButton("Help", tab == StudioTab.Help, () => tab = StudioTab.Help);
-
+            DrawSidebarButton("Avatar Setup", tab == StudioTab.Setup, () => tab = StudioTab.Setup);
+            DrawSidebarButton("Combat Contacts", tab == StudioTab.Contacts, () => tab = StudioTab.Contacts);
+            DrawSidebarButton("Avatar FX", tab == StudioTab.AnimatorSetup, () => tab = StudioTab.AnimatorSetup);
+            DrawSidebarButton("Expressions Menu", tab == StudioTab.MenuBuilder, () => tab = StudioTab.MenuBuilder);
+            DrawSidebarButton("Maintenance", tab == StudioTab.Tools, () => tab = StudioTab.Tools);
+            DrawSidebarButton("Help", tab == StudioTab.Help, () => tab = StudioTab.Help);
             EditorGUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
             EditorGUILayout.LabelField("v" + Version + " • " + BuildNumber, EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("QoL / VCC Preview 1", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndVertical();
         }
 
-        private void DrawSidebarCategory(string label, ref bool expanded)
+        private int DrawWorkspaceSection(string label, int selected, string[] options)
         {
-            var oldBackground = GUI.backgroundColor;
-            GUI.backgroundColor = colorVisionMode == ColorVisionMode.HighContrast
-                ? Color.black
-                : new Color(0.14f, 0.09f, 0.20f);
-            var marker = expanded ? "▼  " : "▶  ";
-            if (GUILayout.Button(marker + label, EditorStyles.toolbarButton, GUILayout.Height(largeControls ? 34f : 26f)))
-                expanded = !expanded;
-            GUI.backgroundColor = oldBackground;
+            EditorGUI.BeginChangeCheck();
+            var next = EditorGUILayout.Popup(label, Mathf.Clamp(selected, 0, options.Length - 1), options);
+            if (EditorGUI.EndChangeCheck())
+            {
+                scroll = Vector2.zero;
+                GUI.FocusControl(null);
+            }
+            return next;
         }
 
         private void DrawSidebarButton(string label, bool selected, Action activate)
@@ -2631,6 +2548,8 @@ namespace StoriesOfYggdrasil.OSC
 
         private void DrawContactsWorkspace()
         {
+            contactsPage = (ContactsPage)DrawWorkspaceSection("Direction", (int)contactsPage,
+                new[] { "Outgoing / Delivery", "Incoming / Receivers" });
             if (contactsPage == ContactsPage.Outgoing)
                 DrawOutgoingContacts();
             else
@@ -2639,6 +2558,8 @@ namespace StoriesOfYggdrasil.OSC
 
         private void DrawToolsWorkspace()
         {
+            toolsPage = (ToolsPage)DrawWorkspaceSection("Maintenance", (int)toolsPage,
+                new[] { "Diagnostics", "Repair Center", "Preferences & Updates", "Backups & Restore" });
             switch (toolsPage)
             {
                 case ToolsPage.Status:
@@ -2649,6 +2570,7 @@ namespace StoriesOfYggdrasil.OSC
                     break;
                 case ToolsPage.Display:
                     DrawAccessibilitySettings();
+                    DrawUpdaterCard();
                     break;
                 case ToolsPage.Backups:
                     DrawBackupCenter();
@@ -7314,15 +7236,27 @@ namespace StoriesOfYggdrasil.OSC
             EditorUtility.SetDirty(quickMenu);
         }
 
+        private int diagnosticSection;
+
         private void DrawDiagnosticsWorkspace()
         {
-            DrawHelpfulItemDiagnostics();
-            DrawParameterSyncInspector();
-            DrawManagedHealthAudit();
-            DrawRuntimeTestPanel();
-            DrawDuplicateScriptAudit();
-            DrawUpdaterCard();
-            DrawDiagnostics();
+            diagnosticSection = DrawWorkspaceSection("Diagnostics", diagnosticSection,
+                new[] { "Health & Parameters", "Runtime Tests & Helpful Items", "Scripts & Operation Logs" });
+            switch (diagnosticSection)
+            {
+                case 0:
+                    DrawParameterSyncInspector();
+                    DrawManagedHealthAudit();
+                    break;
+                case 1:
+                    DrawHelpfulItemDiagnostics();
+                    DrawRuntimeTestPanel();
+                    break;
+                case 2:
+                    DrawDuplicateScriptAudit();
+                    DrawDiagnostics();
+                    break;
+            }
         }
 
         // PR17.2: Read-only inspection and a self-contained model simulation.
@@ -10739,6 +10673,8 @@ namespace StoriesOfYggdrasil.OSC
 
         private void DrawAnimatorSetup()
         {
+            animationPage = (AnimationPage)DrawWorkspaceSection("FX section", (int)animationPage,
+                new[] { "Resource FX", "Magick Automation", "Technick Automation", "Item Automation", "Evasion Animations", "FX Layers & Movement" });
             switch (animationPage)
             {
                 case AnimationPage.Resources:
@@ -11070,20 +11006,45 @@ namespace StoriesOfYggdrasil.OSC
 
             BeginCard("Accessibility");
             EditorGUILayout.LabelField(
-                "Open Maintenance → Display for Normal, Large, and Extra Large text; larger controls; high-contrast and color-vision-friendly palettes; short VRChat labels; and purpose-first spell navigation.",
+                "Open Maintenance → Preferences & Updates for Normal, Large, and Extra Large text; larger controls; high-contrast and color-vision-friendly palettes; short VRChat labels; and purpose-first spell navigation.",
                 wrappedLabel);
             EndCard();
 
-            DrawUpdaterCard();
+            if (GUILayout.Button("Open Preferences & Updates"))
+            {
+                toolsPage = ToolsPage.Display;
+                tab = StudioTab.Tools;
+                scroll = Vector2.zero;
+            }
+            if (GUILayout.Button("Open Diagnostics & Operation Logs"))
+            {
+                diagnosticSection = 2;
+                toolsPage = ToolsPage.Status;
+                tab = StudioTab.Tools;
+                scroll = Vector2.zero;
+            }
+        }
 
-            diagnosticsFoldout = EditorGUILayout.Foldout(diagnosticsFoldout, "Diagnostics and Recent Operations", true);
-            if (diagnosticsFoldout)
-                DrawDiagnostics();
+        // A VPM package is owned by the package manager. Never overwrite package files.
+        // Fail closed if Unity cannot resolve the current script location.
+        private bool CanUseStandaloneUpdater()
+        {
+            var script = MonoScript.FromScriptableObject(this);
+            var path = script == null ? string.Empty : AssetDatabase.GetAssetPath(script);
+            return !string.IsNullOrEmpty(path) && path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase);
         }
 
         private void DrawUpdaterCard()
         {
             BeginCard("Unity Tool Updater");
+            if (!CanUseStandaloneUpdater())
+            {
+                EditorGUILayout.HelpBox("Package-managed or unresolved installation. The standalone updater is disabled. Use Creator Companion > Manage Project to install, update, or remove the package.", MessageType.Info);
+                EditorGUILayout.LabelField("Current Version", Version + " — " + BuildLabel);
+                if (GUILayout.Button("Open GitHub")) Application.OpenURL(GitHubRepositoryUrl);
+                EndCard();
+                return;
+            }
             EditorGUILayout.LabelField("Repository", GitHubRepository);
             EditorGUILayout.LabelField("Current Version", Version + " — " + BuildLabel);
             EditorGUILayout.LabelField("Status", updateStatus, wrappedLabel);
@@ -11129,6 +11090,7 @@ namespace StoriesOfYggdrasil.OSC
 
         private void CheckForUpdates(bool manual)
         {
+            if (!CanUseStandaloneUpdater()) return;
             if (updateRequest != null || updateDownloadRequest != null || updateChecksumRequest != null)
                 return;
             updateCheckWasManual = manual;
@@ -11218,6 +11180,7 @@ namespace StoriesOfYggdrasil.OSC
 
         private void PromptForUpdate()
         {
+            if (!CanUseStandaloneUpdater()) return;
             if (!updateAvailable || latestRelease == null)
                 return;
             var latestVersion = latestRelease.tag_name.Trim().TrimStart('v', 'V');
@@ -11240,6 +11203,7 @@ namespace StoriesOfYggdrasil.OSC
 
         private void BeginUpdateDownload()
         {
+            if (!CanUseStandaloneUpdater()) return;
             if (latestRelease == null || latestRelease.assets == null || updateDownloadRequest != null || updateChecksumRequest != null)
             {
                 EditorUtility.DisplayDialog(
@@ -11383,6 +11347,8 @@ namespace StoriesOfYggdrasil.OSC
 
         private void InstallUpdatedScript(byte[] sourceBytes)
         {
+            if (!CanUseStandaloneUpdater())
+                throw new InvalidOperationException("Package-managed or unresolved installations must be updated using Creator Companion.");
             var sourceText = System.Text.Encoding.UTF8.GetString(sourceBytes);
             if (sourceText.IndexOf("class StoriesOfYggdrasilOSCContactSystem", StringComparison.Ordinal) < 0 ||
                 sourceText.IndexOf("private const string Version", StringComparison.Ordinal) < 0)
@@ -11390,8 +11356,8 @@ namespace StoriesOfYggdrasil.OSC
 
             var monoScript = MonoScript.FromScriptableObject(this);
             var currentAssetPath = AssetDatabase.GetAssetPath(monoScript);
-            if (string.IsNullOrWhiteSpace(currentAssetPath))
-                throw new InvalidOperationException("Unity could not locate the current tool script.");
+            if (string.IsNullOrWhiteSpace(currentAssetPath) || !currentAssetPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Unity could not locate an Assets-managed tool script.");
 
             EnsureAssetFolder(CurrentAvatarGeneratedFolder("Backups/Unity Tool"));
             var backupPath = AssetDatabase.GenerateUniqueAssetPath(
