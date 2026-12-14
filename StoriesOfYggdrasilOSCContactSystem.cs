@@ -32,8 +32,8 @@ namespace StoriesOfYggdrasil.OSC
     {
         private const string Version = "0.5.12";
         private const string BuildNumber = "TB19.3";
-        private const string DistributionVersion = "0.5.12-qol.9";
-        private const string DistributionReleaseTag = "v0.5.12-TB19.3-QoL.9";
+        private const string DistributionVersion = "0.5.12-qol.10";
+        private const string DistributionReleaseTag = "v0.5.12-TB19.3-QoL.10";
         private const string BuildLabel = "Test Build 19.3 — Extended Combat Authority (SDK Receiver Compatibility)";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
@@ -3008,6 +3008,7 @@ namespace StoriesOfYggdrasil.OSC
                 else if (used > 230) EditorGUILayout.HelpBox("Synchronized parameter budget is nearly full: " + used + " / 256.", MessageType.Warning);
             }
             DrawManagedResourceFxMissingWarning();
+            DrawRecoveredRaycastAudit();
             EditorGUILayout.HelpBox("Structural checklist only. Review Protocol Compatibility and run Build & Test, Desktop OSC, and multiplayer validation before relying on the avatar.", MessageType.Info);
             if (GUILayout.Button("Open Repair Center"))
             {
@@ -5768,10 +5769,20 @@ namespace StoriesOfYggdrasil.OSC
             EnsureAssetFolder(folder);
 
             var layer = CreateHookLayer(fxController, layerName);
+            var neutral = AddHookState(layer.stateMachine, "Disarmed / Wait Neutral", new Vector3(120f, 40f));
             var idle = AddHookState(layer.stateMachine, "Ready / Contacts Hidden", new Vector3(120f, 140f));
             idle.motion = CreateOrReplaceSelectiveActiveClip(folder + "/SOY_" + kind + "_Gate_Idle.anim", allHosts, Array.Empty<GameObject>(), 1f / 60f);
             DriveBoolOnStateEnter(idle, approved, false);
-            layer.stateMachine.defaultState = idle;
+            neutral.motion = idle.motion;
+            DriveBoolOnStateEnter(neutral, approved, false);
+            layer.stateMachine.defaultState = neutral;
+            var armNeutral = neutral.AddTransition(idle);
+            armNeutral.hasExitTime = false; armNeutral.duration = 0f;
+            armNeutral.AddCondition(AnimatorConditionMode.Equals, 0f, selector);
+            armNeutral.AddCondition(AnimatorConditionMode.IfNot, 0f, "SoY_KO");
+            var disarmKo = idle.AddTransition(neutral);
+            disarmKo.hasExitTime = false; disarmKo.duration = 0f;
+            disarmKo.AddCondition(AnimatorConditionMode.If, 0f, "SoY_KO");
 
             var index = 0;
             foreach (var pair in hostsById.OrderBy(x => x.Key))
@@ -5805,9 +5816,9 @@ namespace StoriesOfYggdrasil.OSC
 
                 var released = wait.AddTransition(recovery);
                 released.hasExitTime = false; released.duration = 0f;
-                released.AddCondition(AnimatorConditionMode.NotEqual, actionId, selector);
+                released.AddCondition(AnimatorConditionMode.Equals, 0f, selector);
 
-                var recovered = recovery.AddTransition(idle);
+                var recovered = recovery.AddTransition(neutral);
                 recovered.hasExitTime = true; recovered.exitTime = 1f; recovered.duration = 0f;
                 index++;
             }
@@ -6744,7 +6755,7 @@ namespace StoriesOfYggdrasil.OSC
                 return;
             }
             var parentControls = parent.controls ?? new List<VRCExpressionsMenu.Control>();
-            var definitions = new [] { "Combat", "Magicks", "Technicks", "Items" };
+            var definitions = new [] { "Combat", "Magicks", "Technicks", "Items", "Targeting" };
             // A named SubMenu with a null reference may be left behind by the
             // old asset-creation Undo transaction. Treat it as a repairable slot.
             var existing = new HashSet<string>(parentControls.Where(c => c != null &&
@@ -6758,18 +6769,18 @@ namespace StoriesOfYggdrasil.OSC
             if (needed.Count == 0)
             {
                 EditorUtility.DisplayDialog("Already installed",
-                    "The selected page already has the four main menu entries. No changes made.", "OK");
+                    "The selected page already has the five main menu entries. No changes made.", "OK");
                 return;
             }
             if (parentControls.Count + additionalSlots > ManualMenuCapacity)
             {
                 EditorUtility.DisplayDialog("Not enough menu slots",
-                    "This page needs " + additionalSlots + " free slots for Combat, Magicks, Technicks and Items. " +
+                    "This page needs " + additionalSlots + " free slots for Combat, Magicks, Technicks, Items and Targeting. " +
                     "Choose another destination or free enough slots first.", "OK");
                 return;
             }
             if (!EditorUtility.DisplayDialog("Install Stories System Menu?",
-                "Create or repair Combat, Magicks, Technicks and Items submenus under:\n" +
+                "Create or repair Combat, Magicks, Technicks, Items and Targeting submenus under:\n" +
                 assetPath + "\nExisting controls are preserved. An asset backup is created first.",
                 "Install", "Cancel"))
                 return;
@@ -6815,6 +6826,39 @@ namespace StoriesOfYggdrasil.OSC
                         type = VRCExpressionsMenu.Control.ControlType.SubMenu,
                         subMenu = menu
                     });
+                    if (name == "Targeting")
+                    {
+                        // Menu-only: these controls expose existing functionality.
+                        // The actual VRCRaycast origin, result, and managed FX
+                        // targeting layers must be repaired per action in Raycast Studio.
+                        foreach (var config in new[] {
+                            new { Param = RaycastTargetingParameter, Label = "Targeting Crosshair",
+                                ControlType = VRCExpressionsMenu.Control.ControlType.Toggle },
+                            new { Param = RaycastFireParameter, Label = "Projectile Fire",
+                                ControlType = VRCExpressionsMenu.Control.ControlType.Button }
+                        })
+                        {
+                            var valid = expressionParameters != null &&
+                                expressionParameters.parameters != null &&
+                                expressionParameters.parameters.Any(p => p != null &&
+                                    p.name == config.Param &&
+                                    p.valueType == VRCExpressionParameters.ValueType.Bool);
+                            if (!valid)
+                            {
+                                Debug.LogWarning("[SoY Targeting Menu] Missing Bool Expression Parameter: " +
+                                    config.Param + ". Install/repair bridge parameters first.");
+                                continue;
+                            }
+                            menu.controls.Add(new VRCExpressionsMenu.Control
+                            {
+                                name = config.Label,
+                                type = config.ControlType,
+                                parameter = new VRCExpressionsMenu.Control.Parameter { name = config.Param },
+                                value = 1f
+                            });
+                        }
+                        EditorUtility.SetDirty(menu);
+                    }
                     if (name == "Combat")
                     {
                         foreach (var config in new [] {
@@ -9531,12 +9575,13 @@ namespace StoriesOfYggdrasil.OSC
             // recovery state after release so a held/retriggered request cannot immediately
             // reopen the Contact payload. Sam.py/Desktop can later replace this local timing
             // with an authoritative cooldown without changing the generated avatar contract.
+            var neutral = AddHookState(layer.stateMachine, "Disarmed / Wait Neutral", new Vector3(120f, 20f));
             var ready = AddHookState(layer.stateMachine, "Ready / Hidden", new Vector3(120f, 120f));
             var armed = AddHookState(layer.stateMachine, "Armed / Waiting For Raycast", new Vector3(420f, 120f));
             var on = AddHookState(layer.stateMachine, "Cast / Approved Contact Window", new Vector3(720f, 120f));
             var waitForRelease = AddHookState(layer.stateMachine, "Wait For Menu Release", new Vector3(720f, 300f));
             var recovery = AddHookState(layer.stateMachine, "Recovery " + recoverySeconds.ToString("0.##") + "s", new Vector3(420f, 300f));
-            layer.stateMachine.defaultState = ready;
+            layer.stateMachine.defaultState = neutral;
 
             var animationIdentity = RaycastGateAnimationIdentity(layerKey, actionParameter, actionValue, integerGate);
             if (worldDropConstraint != null)
@@ -9556,7 +9601,15 @@ namespace StoriesOfYggdrasil.OSC
                 recovery.motion = CreateOrReplaceActiveClip(RaycastAnimationClipPath(animationIdentity, "Contact_Recovery"), new[] { actionHost }, false, recoverySeconds);
             }
 
-            foreach (var state in new[] { ready, armed, waitForRelease, recovery })
+            neutral.motion = ready.motion;
+            var armNeutral = neutral.AddTransition(ready);
+            armNeutral.hasExitTime = false; armNeutral.duration = 0f;
+            armNeutral.AddCondition(integerGate ? AnimatorConditionMode.Equals : AnimatorConditionMode.IfNot, 0f, actionParameter);
+            armNeutral.AddCondition(AnimatorConditionMode.IfNot, 0f, "SoY_KO");
+            var disarmKo = ready.AddTransition(neutral);
+            disarmKo.hasExitTime = false; disarmKo.duration = 0f;
+            disarmKo.AddCondition(AnimatorConditionMode.If, 0f, "SoY_KO");
+            foreach (var state in new[] { neutral, ready, armed, waitForRelease, recovery })
             {
                 DriveBoolOnStateEnter(state, RaycastApprovedParameter, false);
                 if (!string.IsNullOrWhiteSpace(categoryApprovedParameter))
@@ -9615,10 +9668,9 @@ namespace StoriesOfYggdrasil.OSC
             var released = waitForRelease.AddTransition(recovery);
             released.hasExitTime = false;
             released.duration = 0f;
-            released.AddCondition(integerGate ? AnimatorConditionMode.NotEqual : AnimatorConditionMode.IfNot,
-                integerGate ? actionValue : 0f, actionParameter);
+            released.AddCondition(integerGate ? AnimatorConditionMode.Equals : AnimatorConditionMode.IfNot, 0f, actionParameter);
 
-            var recovered = recovery.AddTransition(ready);
+            var recovered = recovery.AddTransition(neutral);
             recovered.hasExitTime = true;
             recovered.exitTime = 1f;
             recovered.duration = 0f;
@@ -9852,8 +9904,24 @@ namespace StoriesOfYggdrasil.OSC
             return "SoY_Raycast";
         }
 
+        private void DrawRecoveredRaycastAudit()
+        {
+            if (avatarRoot == null || fxController == null || !RaycastTypeAvailable()) return;
+            var type = FindRaycastType();
+            var root = avatarRoot.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == RaycastRootName);
+            if (root == null || type == null) return;
+            var count = root.GetComponentsInChildren(type, true).Length;
+            if (count == 0) return;
+            var gates = fxController.layers.Count(l => l != null && l.name.StartsWith(RaycastLayerPrefix, StringComparison.Ordinal) && l.stateMachine != null);
+            var targets = fxController.layers.Count(l => l != null && l.name.StartsWith(RaycastTargetLayerPrefix, StringComparison.Ordinal) && l.stateMachine != null);
+            if (gates == 0 || targets == 0)
+                EditorGUILayout.HelpBox("Managed Raycast components exist, but FX is missing a gate or targeting layer. Parameters and menu controls alone are not functional. Select the intended action and origin, then use Create / Repair Raycast. No automatic repair.", MessageType.Warning);
+            else EditorGUILayout.LabelField("Managed raycasts: " + count + " component(s), " + gates + " gate(s), " + targets + " targeting layer(s). Review each action; counts do not prove runtime readiness.", wrappedLabel);
+        }
+
         private void DrawCompactRaycastSettings()
         {
+            DrawRecoveredRaycastAudit();
             DrawTagRow("SDK", RaycastTypeAvailable() ? "✓ Ready" : "✕ Missing", "Official VRCRaycast");
             var currentRaycastCount = CountRaycastComponents();
             DrawTagRow("Budget", currentRaycastCount + " / 80", currentRaycastCount >= 72 ? "Near shared Raycast/FinalIK limit" : "OK");
@@ -11969,6 +12037,247 @@ namespace StoriesOfYggdrasil.OSC
                 .ToArray();
         }
 
+        private static readonly string[] Tb19NativeAttackTags = { TagWeak, TagAverage, TagStrong, TagCritical };
+        private static readonly string[] Tb19AttemptParameters = {
+            PvpAttemptWeakParameter, PvpAttemptAverageParameter, PvpAttemptStrongParameter, PvpAttemptCriticalParameter
+        };
+
+        private static bool Tb19NativeTier(Component sender, out AttackTier tier)
+        {
+            tier = AttackTier.Average;
+            var tags = new HashSet<string>(ReadCollisionTags(sender), StringComparer.Ordinal);
+            return tags.Count(tag => Tb19NativeAttackTags.Contains(tag)) == 1
+                && !tags.Any(tag => ExternalDamageContactTags.Contains(tag))
+                && TryGetAttackTier(tags, out tier);
+        }
+
+        private bool Tb19WithinAvatar(Transform t)
+        {
+            return avatarRoot != null && t != null &&
+                (t == avatarRoot.transform || t.IsChildOf(avatarRoot.transform));
+        }
+
+        private IEnumerable<Component> Tb19AncestorAttempts(Transform t, Type receiverType)
+        {
+            while (Tb19WithinAvatar(t))
+            {
+                foreach (var receiver in t.GetComponents(receiverType).Cast<Component>())
+                    if (Tb19AttemptParameters.Contains(ReadStringMember(receiver, "parameter", "Parameter")))
+                        yield return receiver;
+                if (t == avatarRoot.transform) yield break;
+                t = t.parent;
+            }
+        }
+
+        private bool Tb19AttemptParameterReady(string parameter)
+        {
+            if (avatarDescriptor == null || fxController == null || expressionParameters == null ||
+                GetFxControllerFromDescriptor(avatarDescriptor) != fxController || avatarDescriptor.expressionParameters != expressionParameters) return false;
+            var animator = fxController.parameters.Where(p => p.name == parameter).ToArray();
+            var expression = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>())
+                .Where(p => p != null && p.name == parameter).ToArray();
+            return animator.Length == 1 && animator[0].type == AnimatorControllerParameterType.Bool
+                && !animator[0].defaultBool
+                && expression.Length == 1 && expression[0].valueType == VRCExpressionParameters.ValueType.Bool
+                && !expression[0].networkSynced && !expression[0].saved
+                && Mathf.Approximately(expression[0].defaultValue, 0f);
+        }
+
+        private static bool Tb19AttemptFlagsValid(Component r, string parameter)
+        {
+            return r is Behaviour behaviour && behaviour.enabled
+                && ReadStringMember(r, "parameter", "Parameter") == parameter
+                && Equals(ReadMember(r, "allowSelf", "AllowSelf"), false)
+                && Equals(ReadMember(r, "allowOthers", "AllowOthers"), true)
+                && Equals(ReadMember(r, "localOnly", "LocalOnly"), true)
+                && TB19OnEnterValueIsValid(r, out _)
+                && new HashSet<string>(ReadCollisionTags(r), StringComparer.Ordinal).SetEquals(PvpRemoteBodyTags);
+        }
+
+        private void Tb19AppendAttemptAudit(StringBuilder report, Type senderType, Type receiverType)
+        {
+            report.AppendLine();
+            report.AppendLine("TB19 ATTACK ATTRIBUTION (read-only; includes inactive objects)");
+            foreach (var sender in avatarRoot.GetComponentsInChildren(senderType, true).Cast<Component>())
+            {
+                AttackTier tier;
+                if (!Tb19NativeTier(sender, out tier)) continue;
+                var parameter = PvpAttemptParameterForTier(tier);
+                var candidates = Tb19AncestorAttempts(sender.transform, receiverType).ToArray();
+                var matching = candidates.Where(r => ReadStringMember(r, "parameter", "Parameter") == parameter).ToArray();
+                var location = GetHierarchyPath(sender.transform);
+                var status = candidates.Length == 0 ? "MISSING"
+                    : matching.Length != 1 || candidates.Length != 1 ? "AMBIGUOUS / WRONG TIER"
+                    : !Tb19AttemptFlagsValid(matching[0], parameter) ? "FLAGS / TAGS INVALID"
+                    : "PRESENT (geometry and animation timing require review)";
+                report.AppendLine("- " + location + " => " + parameter + ": " + status);
+                if (!Tb19AttemptParameterReady(parameter))
+                    report.AppendLine("    PARAMETER ERROR: expected exactly one local, unsaved, default-false Bool in FX and Expressions.");
+                foreach (var receiver in candidates)
+                    report.AppendLine("    candidate: " + GetHierarchyPath(receiver.transform) + " / " + ReadStringMember(receiver, "parameter", "Parameter"));
+            }
+            report.AppendLine("Body tags are proximity evidence only; no physical identity or world-instance guarantee.");
+        }
+
+        private static string[][] Tb19GeometryFields()
+        {
+            return new[] {
+                new[] {"rootTransform", "RootTransform"}, new[] {"shapeType", "ShapeType"},
+                new[] {"radius", "Radius"}, new[] {"height", "Height"}, new[] {"size", "Size"},
+                new[] {"position", "Position"}, new[] {"rotation", "Rotation"}
+            };
+        }
+
+        private static bool Tb19GeometryEqual(Component sender, Component receiver)
+        {
+            foreach (var names in Tb19GeometryFields())
+            {
+                var a = ReadMember(sender, names);
+                var b = ReadMember(receiver, names);
+                if (names[0] == "shapeType")
+                {
+                    if (a == null || b == null || a.ToString() != b.ToString()) return false;
+                }
+                else if (!Equals(a, b)) return false;
+            }
+            return true;
+        }
+
+        private Component Tb19AddAttempt(Component sender, Type receiverType, string parameter)
+        {
+            // Add to the exact sender object, so GameObject activation follows the
+            // existing Ally/Enemy animation. Never add or edit a constraint.
+            var receiver = Undo.AddComponent(sender.gameObject, receiverType);
+            if (receiver == null) throw new InvalidOperationException("SDK could not add Contact Receiver.");
+            Undo.RecordObject(receiver, "TB19 Configure Attempt Receiver");
+            foreach (var names in Tb19GeometryFields())
+            {
+                var member = FindMember(sender.GetType(), names);
+                var targetMember = FindMember(receiver.GetType(), names);
+                if (member == null || targetMember == null)
+                {
+                    if (names[0] == "size" && member == null && targetMember == null
+                        && ReadStringMember(sender, "shapeType", "ShapeType") != "Box") continue;
+                    throw new InvalidOperationException("SDK geometry field unavailable: " + names[0]);
+                }
+                if (!WriteMember(receiver, ReadMember(sender, names), names))
+                    throw new InvalidOperationException("SDK geometry copy failed: " + names[0]);
+            }
+            SetCollisionTags(receiver, PvpRemoteBodyTags);
+            SetBoolMember(receiver, false, "allowSelf", "AllowSelf");
+            SetBoolMember(receiver, true, "allowOthers", "AllowOthers");
+            SetBoolMember(receiver, true, "localOnly", "LocalOnly");
+            SetStringMember(receiver, parameter, "parameter", "Parameter");
+            SetEnumMember(receiver, "OnEnter", "receiverType", "ReceiverType");
+            SetFloatMember(receiver, 1f, "value", "Value");
+            SetFloatMember(receiver, 0f, "minVelocity", "MinVelocity");
+            FinishContact(receiver);
+            if (!Tb19GeometryEqual(sender, receiver) || !Tb19AttemptFlagsValid(receiver, parameter)
+                || !TB19OnEnterValueIsValid(receiver, out _)
+                || !Equals(ReadMember(receiver, "minVelocity", "MinVelocity"), 0f))
+                throw new InvalidOperationException("SDK receiver read-back did not match requested configuration.");
+            return receiver;
+        }
+
+        private void Tb19RepairSelectedAttemptGroup()
+        {
+            var senderType = FindType(SenderTypeName);
+            var receiverType = FindType(ReceiverTypeName);
+            var selected = Selection.activeGameObject;
+            if (stagedPreview != null || EditorApplication.isPlayingOrWillChangePlaymode ||
+                avatarRoot == null || selected == null || senderType == null || receiverType == null
+                || EditorUtility.IsPersistent(selected) || !Tb19WithinAvatar(selected.transform))
+            {
+                Log("TB19 HOLD: select a scene attack group beneath the configured avatar.");
+                return;
+            }
+            var group = selected.transform;
+            if (group.name.StartsWith("[SoY Attack Ally] ", StringComparison.Ordinal)
+                || group.name.StartsWith("[SoY Attack Enemy] ", StringComparison.Ordinal))
+                group = group.parent;
+            if (group == null || group == avatarRoot.transform || !Tb19WithinAvatar(group))
+            {
+                Log("TB19 HOLD: select an attack group, not the avatar root.");
+                return;
+            }
+
+            var senders = group.GetComponentsInChildren(senderType, true).Cast<Component>().ToArray();
+            AttackTier tier;
+            if (senders.Length == 0 || senders.Length > 2 || !Tb19NativeTier(senders[0], out tier))
+            {
+                Log("TB19 HOLD: selection is not a recognizable single-tier Stories attack group.");
+                return;
+            }
+            var tierText = tier.ToString();
+            if (group.name != "Stories Attack - " + tierText) { Log("TB19 HOLD: exact managed attack group required."); return; }
+            var parameter = PvpAttemptParameterForTier(tier);
+            if (senders.Length == 1)
+            {
+                if (group.name != "Stories Attack - " + tierText || senders[0].transform != group)
+                {
+                    Log("TB19 HOLD: legacy single sender is not on the exact Stories attack host.");
+                    return;
+                }
+            }
+            else
+            {
+                var ally = senders.Where(c => c.transform.parent == group && c.name == "[SoY Attack Ally] " + tierText).ToArray();
+                var enemy = senders.Where(c => c.transform.parent == group && c.name == "[SoY Attack Enemy] " + tierText).ToArray();
+                if (ally.Length != 1 || enemy.Length != 1
+                    || !ReadCollisionTags(ally[0]).Contains(CasterAllyTag) || ReadCollisionTags(ally[0]).Contains(CasterEnemyTag)
+                    || !ReadCollisionTags(enemy[0]).Contains(CasterEnemyTag) || ReadCollisionTags(enemy[0]).Contains(CasterAllyTag)
+                    || ally[0].gameObject.activeSelf == enemy[0].gameObject.activeSelf)
+                {
+                    Log("TB19 HOLD: aligned pair is ambiguous or both branches have the same activation state.");
+                    return;
+                }
+            }
+
+            foreach (var sender in senders)
+            {
+                AttackTier current;
+                var root = ReadMember(sender, "rootTransform", "RootTransform") as Transform;
+                if (!Tb19NativeTier(sender, out current) || current != tier
+                    || !(sender is Behaviour b) || !b.enabled
+                    || (root != null && !Tb19WithinAvatar(root))
+                    || !Equals(ReadMember(sender, "localOnly", "LocalOnly"), false)
+                    || Tb19AncestorAttempts(sender.transform, receiverType).Any())
+                {
+                    Log("TB19 HOLD: sender is disabled, incompatible, externally rooted, or already has an attempt receiver.");
+                    return;
+                }
+            }
+            if (group.GetComponentsInChildren(receiverType, true).Cast<Component>().Any(r =>
+                    Tb19AttemptParameters.Contains(ReadStringMember(r, "parameter", "Parameter")))
+                || !Tb19AttemptParameterReady(parameter))
+            {
+                Log("TB19 HOLD: existing attempt receiver or invalid FX/Expression Bool. Inspect the read-only report first.");
+                return;
+            }
+            if (!EditorUtility.DisplayDialog("TB19 — Add missing attempt receivers",
+                "Add " + senders.Length + " local-only receiver(s) to the existing sender objects?\n\n"
+                + "No FX, menus, existing Contacts or animation assets will be changed. "
+                + "If a custom animation toggles sender components independently of their GameObjects, review timing manually. "
+                + "Use Undo if the result is not suitable.", "Add Receivers", "Cancel")) return;
+
+            Undo.IncrementCurrentGroup();
+            var undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("TB19 Add Missing Attack Attempt Receivers");
+            try
+            {
+                foreach (var sender in senders) Tb19AddAttempt(sender, receiverType, parameter);
+                Undo.CollapseUndoOperations(undoGroup);
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(group.gameObject.scene);
+                Log("TB19 added " + senders.Length + " attempt receiver(s) for " + parameter + ". Run the read-only report and test both alignments.");
+            }
+            catch (Exception ex)
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                Log("TB19 repair rolled back: " + ex.Message);
+            }
+        }
+
+
         private string BuildContactProvenanceReport()
         {
             if (avatarRoot == null)
@@ -12015,6 +12324,7 @@ namespace StoriesOfYggdrasil.OSC
                         report.AppendLine("    WARNING: external and native Enemy provenance mixed.");
                 }
             }
+            Tb19AppendAttemptAudit(report, senderType, receiverType);
             return report.ToString();
         }
 
@@ -12028,6 +12338,12 @@ namespace StoriesOfYggdrasil.OSC
             DrawTagRow("Schema", managedRepairAuditReady && CurrentSchemaIsValid() ? "✓ Valid" : "! Audit / migration required", "Run Avatar Setup → Migrate / Validate");
             EndCard();
             BeginCard("SDK / Contact Diagnostics");
+            if (qolAdvancedMode)
+            {
+                EditorGUILayout.HelpBox("Select an exact Stories attack group to add missing attempt receivers only. Existing FX, menus and receivers are not rewritten.", MessageType.Info);
+                using (new EditorGUI.DisabledScope(stagedPreview != null || EditorApplication.isPlayingOrWillChangePlaymode))
+                    if (GUILayout.Button("Add missing attack attempt receivers — selected group")) Tb19RepairSelectedAttemptGroup();
+            }
             if (GUILayout.Button("COPY READ-ONLY CONTACT PROVENANCE REPORT", GUILayout.Height(28f)))
             {
                 EditorGUIUtility.systemCopyBuffer = BuildContactProvenanceReport();
@@ -12967,7 +13283,7 @@ namespace StoriesOfYggdrasil.OSC
             FinishContact(receiver);
         }
 
-        private void ConfigureHelpfulItemBusSender(GameObject host, int itemId)
+        private void ConfigureHelpfulItemBusSender(GameObject host, int itemId, bool localOnly = false)
         {
             if (host == null)
                 return;
@@ -12984,7 +13300,7 @@ namespace StoriesOfYggdrasil.OSC
                 Vector3.zero,
                 Vector3.zero,
                 tags);
-            SetBoolMember(sender, false, "localOnly", "LocalOnly");
+            SetBoolMember(sender, localOnly, "localOnly", "LocalOnly");
             FinishContact(sender);
         }
 
@@ -13385,6 +13701,29 @@ namespace StoriesOfYggdrasil.OSC
             }
         }
 
+        private AnimationClip CreateHelpfulFailurePresentation(string path, AnimationClip presentation,
+            IEnumerable<GameObject> controlled, IEnumerable<GameObject> activeObjects)
+        {
+            var clip = LoadOrCreateClip(path);
+            if (presentation != null && presentation != clip)
+            {
+                EditorUtility.CopySerialized(presentation, clip);
+                clip.name = Path.GetFileNameWithoutExtension(path);
+            }
+            else if (presentation == null) clip.ClearCurves();
+            var activeSet = new HashSet<GameObject>(activeObjects);
+            var length = Mathf.Max(0.65f, clip.length);
+            foreach (var obj in controlled.Where(x => x != null).Distinct())
+            {
+                var relative = GetRelativePath(avatarRoot.transform, obj.transform);
+                if (relative == null) continue;
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(relative, typeof(GameObject), "m_IsActive"),
+                    AnimationCurve.Constant(0f, length, activeSet.Contains(obj) ? 1f : 0f));
+            }
+            EditorUtility.SetDirty(clip);
+            return clip;
+        }
+
         private void RebuildHelpfulItemInteraction(ActionAnimationBinding binding, bool showErrors = true)
         {
             if (binding == null || !binding.physicalHelpful || !IsHelpfulPhysicalItem(binding.id))
@@ -13417,7 +13756,7 @@ namespace StoriesOfYggdrasil.OSC
                 false);
             var selfHost = CreateContactChild(interactionRoot, "[SoY Helpful Self Head Detect]", binding.helpfulAllowSelf);
             var otherHost = CreateContactChild(interactionRoot, "[SoY Helpful Other Head Detect]", binding.helpfulAllowOthers);
-            var senderHost = CreateContactChild(interactionRoot, "[SoY Helpful Item Bus]", binding.helpfulAllowOthers);
+            var senderHost = CreateContactChild(interactionRoot, "[SoY Helpful Item Bus]", false);
 
             var oldSuppress = suppressContactAttachment;
             suppressContactAttachment = true;
@@ -13426,10 +13765,9 @@ namespace StoriesOfYggdrasil.OSC
                 if (binding.helpfulAllowSelf)
                     ConfigureHelpfulItemReceiver(selfHost, HelpfulItemSelfTouchParameter, true, false);
                 if (binding.helpfulAllowOthers)
-                {
                     ConfigureHelpfulItemReceiver(otherHost, HelpfulItemOtherTouchParameter, false, true);
-                    ConfigureHelpfulItemBusSender(senderHost, binding.id);
-                }
+                if (binding.helpfulAllowSelf || binding.helpfulAllowOthers)
+                    ConfigureHelpfulItemBusSender(senderHost, binding.id, !binding.helpfulAllowOthers);
             }
             finally
             {
@@ -13465,8 +13803,7 @@ namespace StoriesOfYggdrasil.OSC
             hideLatch.motion = CreateOrReplaceSelectiveActiveClip(folder + "/HideLatch.anim", controlled, new[] { prop }, 1f / 60f);
             success.motion = LoadClipFromPath(binding.helpfulSuccessClipPath) ??
                 CreateOrReplaceTimerClip(folder + "/Success.anim", 0.45f);
-            failure.motion = LoadClipFromPath(binding.helpfulFailureClipPath) ??
-                CreateOrReplaceTimerClip(folder + "/Failure.anim", 0.65f);
+            failure.motion = CreateHelpfulFailurePresentation(folder + "/FailureManaged.anim", LoadClipFromPath(binding.helpfulFailureClipPath), controlled, new[] { prop, interactionRoot });
             resultWait.motion = CreateOrReplaceSelectiveActiveClip(folder + "/ResultWait.anim", controlled, new[] { prop }, 1f / 60f);
             cooldown.motion = CreateOrReplaceSelectiveActiveClip(folder + "/Cooldown30s.anim",
                 controlled, Array.Empty<GameObject>(), 30f);
@@ -13490,6 +13827,7 @@ namespace StoriesOfYggdrasil.OSC
             equip.duration = 0f;
             equip.AddCondition(AnimatorConditionMode.Equals, binding.id, "SoY_ItemType");
             equip.AddCondition(AnimatorConditionMode.IfNot, 0f, "SoY_KO");
+            equip.AddCondition(AnimatorConditionMode.Equals, 0f, HelpfulItemUseResultParameter);
 
             // Contacts, not hand gestures, request item use.
             foreach (var detection in new[]
@@ -13502,6 +13840,8 @@ namespace StoriesOfYggdrasil.OSC
                 trigger.hasExitTime = false;
                 trigger.duration = 0f;
                 trigger.AddCondition(AnimatorConditionMode.If, 0f, detection);
+                trigger.AddCondition(AnimatorConditionMode.IfNot, 0f, "SoY_KO");
+                trigger.AddCondition(AnimatorConditionMode.Equals, 0f, HelpfulItemUseResultParameter);
             }
 
             // A single contact encounter must not repeatedly request an item:
@@ -13514,6 +13854,7 @@ namespace StoriesOfYggdrasil.OSC
                 leaveUse.AddCondition(AnimatorConditionMode.IfNot, 0f, HelpfulItemSelfTouchParameter);
             if (binding.helpfulAllowOthers)
                 leaveUse.AddCondition(AnimatorConditionMode.IfNot, 0f, HelpfulItemOtherTouchParameter);
+            leaveUse.AddCondition(AnimatorConditionMode.Equals, 0f, HelpfulItemUseResultParameter);
 
             // Only an acknowledged success consumes/hides the item and starts
             // the 30-second local lockout. Failure retains the selected prop.
@@ -13532,6 +13873,10 @@ namespace StoriesOfYggdrasil.OSC
                 failedUse.hasExitTime = false;
                 failedUse.duration = 0f;
                 failedUse.AddCondition(AnimatorConditionMode.Equals, result, HelpfulItemUseResultParameter);
+                var lateFailure = held.AddTransition(failure);
+                lateFailure.hasExitTime = false;
+                lateFailure.duration = 0f;
+                lateFailure.AddCondition(AnimatorConditionMode.Equals, result, HelpfulItemUseResultParameter);
             }
             var failureDone = failure.AddTransition(resultWait);
             failureDone.hasExitTime = true;

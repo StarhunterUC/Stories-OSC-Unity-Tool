@@ -12,7 +12,7 @@ def order(tag):
     return int(a),int(b),int(c),int(tb is None),int(tb or 0),int(rev or 0),int(qol or 0)
 tag=spec["release_tag"]
 assert order("v0.5.11") < order("v0.5.12-TB19.3") < order(tag)
-assert order(tag) < order("v0.5.12-TB19.3-QoL.10") < order("v0.5.12-TB19.4") < order("v0.5.12")
+assert order("v0.5.12-TB19.3-QoL.9") < order(tag) < order("v0.5.12-TB19.3-QoL.11") < order("v0.5.12-TB19.4") < order("v0.5.12")
 assert order("v0.5.12-qol.7") is None
 assert order("not-a-release") is None
 for m in ('TryReleaseOrder(', 'OrderByDescending(item => item.tag_name', 'IsCompatibleUpdaterRelease(', 'DistributionReleaseTag', 'previousChannel != updateChannel', 'CanUseStandaloneUpdater()', 'asset.name == sourceName + ".sha256"'):

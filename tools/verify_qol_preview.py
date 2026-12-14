@@ -9,7 +9,7 @@ s = source.decode("utf-8-sig")
 for marker in (
     'private const int OscProtocolVersion = 21;',
     'private const string BuildNumber = "TB19.3";',
-    'private const string DistributionVersion = "0.5.12-qol.9";',
+    'private const string DistributionVersion = "0.5.12-qol.10";',
     '"Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement", "Write Defaults"',
     'selectedPresentationIds = { -1, -1, -1 }',
     'visible.FindIndex(x => id(x) == selectedPresentationIds[slot])',

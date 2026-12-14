@@ -25,5 +25,5 @@ assert mismatch("9","9","8",True)
 assert not mismatch("9","9","",False)
 assert not mismatch("9","","",True) # unresolved, never certified as a match
 spec=json.loads((root/"unified-release.json").read_text())
-assert spec["package_version"]=="0.5.12-qol.9"
+assert spec["package_version"]=="0.5.12-qol.10"
 print("QoL.9 installation audit, safe rebuild, Write Defaults routing and styling source checks passed.")

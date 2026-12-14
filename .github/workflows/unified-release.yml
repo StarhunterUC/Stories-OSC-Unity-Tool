@@ -28,6 +28,7 @@ jobs:
           python tools/test_unified_release.py
           python tools/test_season2_branding.py
           python tools/test_qol9_reliability.py
+          python tools/test_unified_recovery.py
           python tools/build_unified_release.py --output "$RUNNER_TEMP/unified"
           python tools/build_unified_release.py --output "$RUNNER_TEMP/repeat"
           diff -r "$RUNNER_TEMP/unified" "$RUNNER_TEMP/repeat"
