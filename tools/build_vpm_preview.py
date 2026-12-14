@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import urlparse
 
 PACKAGE = "com.storiesofyggdrasil.osc"
-VERSION = "0.5.12-qol.8"
+VERSION = "0.5.12-qol.9"
 SCRIPT = "StoriesOfYggdrasilOSCContactSystem.cs"
 ASSET = Path("Assets/Stories Of Yggdrasil/Editor") / SCRIPT
 REPO = "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
@@ -62,7 +62,11 @@ def main():
         "name": "StoriesOfYggdrasil.OSC.Editor",
         "rootNamespace": "StoriesOfYggdrasil.OSC",
         "references": ["VRC.SDK3A", "VRC.SDKBase"],
-        "includePlatforms": ["Editor"], "autoReferenced": True
+        "includePlatforms": ["Editor"], "autoReferenced": True,
+        # The per-release compiler symbol changes the assembly compilation inputs.
+        # No define constraint: this symbol never disables the editor assembly.
+        "versionDefines": [{"name": "com.vrchat.avatars", "expression": "3.10.3",
+                            "define": "SOY_DIST_" + re.sub(r"[^A-Za-z0-9]", "_", package_version).upper()}]
     }
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)

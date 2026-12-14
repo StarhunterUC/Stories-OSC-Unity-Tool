@@ -48,7 +48,13 @@ def main():
             info=zipfile.ZipInfo(name,(2020,1,1,0,0,0));info.external_attr=0o100644<<16
             z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
     with zipfile.ZipFile(archive) as z: assert z.read(ASSET)==source
-    with zipfile.ZipFile(vpm/zip_name) as z: assert z.read("Editor/"+SCRIPT)==source
+    with zipfile.ZipFile(vpm/zip_name) as z:
+        assert z.read("Editor/"+SCRIPT)==source
+        asm=json.loads(z.read("Editor/StoriesOfYggdrasil.OSC.Editor.asmdef"))
+        assert asm["name"] == "StoriesOfYggdrasil.OSC.Editor"
+        assert asm["includePlatforms"] == ["Editor"]
+        assert asm["versionDefines"] == [{"name":"com.vrchat.avatars","expression":"3.10.3","define":"SOY_DIST_"+re.sub(r"[^A-Za-z0-9]","_",version).upper()}]
+        assert not asm.get("defineConstraints")
     for p in (manual/SCRIPT,package,archive): write_checksum(p)
     (manual/"SHA256SUMS.txt").write_text("".join(f"{digest(p.read_bytes())}  {p.name}\n" for p in sorted(manual.iterdir())))
     print("Verified exact same source across standalone, UnityPackage, manual ZIP and VPM ZIP:",digest(source))

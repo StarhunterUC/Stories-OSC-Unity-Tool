@@ -32,8 +32,8 @@ namespace StoriesOfYggdrasil.OSC
     {
         private const string Version = "0.5.12";
         private const string BuildNumber = "TB19.3";
-        private const string DistributionVersion = "0.5.12-qol.8";
-        private const string DistributionReleaseTag = "v0.5.12-TB19.3-QoL.8";
+        private const string DistributionVersion = "0.5.12-qol.9";
+        private const string DistributionReleaseTag = "v0.5.12-TB19.3-QoL.9";
         private const string BuildLabel = "Test Build 19.3 — Extended Combat Authority (SDK Receiver Compatibility)";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
@@ -181,7 +181,8 @@ namespace StoriesOfYggdrasil.OSC
             Technicks,
             Items,
             Evasion,
-            Setup
+            Setup,
+            WriteDefaults
         }
 
         private enum WizardStep
@@ -1685,7 +1686,7 @@ namespace StoriesOfYggdrasil.OSC
 
         private void OnEnable()
         {
-            Debug.Log("[Stories OSC Unity Tool] Loaded v" + Version + " — " + BuildLabel);
+            Debug.Log("[Stories OSC Unity Tool] Loaded " + DistributionVersion + " — avatar compatibility " + Version + " / " + BuildNumber);
             Undo.undoRedoPerformed -= RefreshManualMenuAfterUndo;
             Undo.undoRedoPerformed += RefreshManualMenuAfterUndo;
             LoadEditorPreferences();
@@ -1748,6 +1749,7 @@ namespace StoriesOfYggdrasil.OSC
 
         private void BackgroundMonitorTick()
         {
+            RefreshInstallationAudit();
             if (!CanUseStandaloneUpdater()) return;
             var now = EditorApplication.timeSinceStartup;
             if (autoCheckUpdates && now >= nextBackgroundUpdateCheckAt && updateRequest == null && updateDownloadRequest == null && updateChecksumRequest == null)
@@ -1927,7 +1929,8 @@ namespace StoriesOfYggdrasil.OSC
             cardTitleStyle = new GUIStyle(EditorStyles.boldLabel)
             {
                 fontSize = Mathf.RoundToInt(12 * scale),
-                normal = { textColor = colorVisionMode == ColorVisionMode.HighContrast ? (EditorGUIUtility.isProSkin ? Color.white : Color.black) : (EditorGUIUtility.isProSkin ? (Color)new Color32(246, 232, 213, 255) : (Color)new Color32(77, 39, 36, 255)) }
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = colorVisionMode == ColorVisionMode.Standard ? (EditorGUIUtility.isProSkin ? (Color)new Color32(226, 182, 106, 255) : (Color)new Color32(77, 39, 36, 255)) : (EditorGUIUtility.isProSkin ? Color.white : Color.black) }
             };
 
             badgeStyle = new GUIStyle(EditorStyles.miniBoldLabel)
@@ -1962,6 +1965,8 @@ namespace StoriesOfYggdrasil.OSC
             BuildStyles();
             ApplyAccessibilitySkin();
             DrawHeader();
+            RefreshInstallationAudit();
+            DrawInstallationMismatchWarning();
 
             EditorGUILayout.BeginHorizontal();
             DrawSidebarNavigation();
@@ -2708,13 +2713,14 @@ namespace StoriesOfYggdrasil.OSC
             DrawFeatureResult("Technick Automation", "ability animation presentation", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Technicks), ref count);
             DrawFeatureResult("Item Automation", "helpful physical item animation presentation", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Items), ref count);
             DrawFeatureResult("Evasion Animations", "roll dodge evade", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Evasion), ref count);
-            DrawFeatureResult("FX Layers & Movement", "write defaults WD ON OFF movement lock iframe alignment", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Setup), ref count);
+            DrawFeatureResult("FX Layers & Movement", "movement lock iframe alignment", () => NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.Setup), ref count);
+            DrawFeatureResult("Write Defaults", "WD ON OFF animator audit conversion preference", OpenWriteDefaultsWorkspace, ref count);
             DrawFeatureResult("Expressions Menu", "menu editor submenu controls install", () => NavigateFeature(StudioTab.MenuBuilder), ref count);
             DrawFeatureResult("Diagnostics / Parameters", "health resource parameter sync", () => NavigateFeature(StudioTab.Tools, () => { toolsPage = ToolsPage.Status; diagnosticSection = 0; }), ref count);
             DrawFeatureResult("Diagnostics / Runtime Tests", "helpful items simulation status", () => NavigateFeature(StudioTab.Tools, () => { toolsPage = ToolsPage.Status; diagnosticSection = 1; }), ref count);
             DrawFeatureResult("Diagnostics / Logs", "duplicate scripts operations audit", () => NavigateFeature(StudioTab.Tools, () => { toolsPage = ToolsPage.Status; diagnosticSection = 2; }), ref count);
             DrawFeatureResult("Repair Center", "repair migrate paired contacts protocol animator integrity", () => NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Repair), ref count);
-            DrawFeatureResult("Preferences & Updates", "VCC package updater accessibility display settings", () => NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Display), ref count);
+            DrawFeatureResult("Preferences & Updates", "VCC package updater accessibility display settings installation diagnostics compile version mismatch", () => NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Display), ref count);
             DrawFeatureResult("Backups & Restore", "undo recovery controller snapshot", () => NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Backups), ref count);
             DrawFeatureResult("Help", "documentation manual guide support", () => NavigateFeature(StudioTab.Help), ref count);
             if (count == 0) EditorGUILayout.LabelField("No matching feature.", wrappedLabel);
@@ -2722,7 +2728,10 @@ namespace StoriesOfYggdrasil.OSC
 
         private void DrawSidebarNavigation()
         {
-            EditorGUILayout.BeginVertical(EditorStyles.helpBox, GUILayout.Width(SidebarWidth), GUILayout.ExpandHeight(true));
+            var oldSidebarColor = GUI.backgroundColor;
+            if (colorVisionMode == ColorVisionMode.Standard) GUI.backgroundColor = new Color32(232, 209, 201, 255);
+            try { EditorGUILayout.BeginVertical(EditorStyles.helpBox, GUILayout.Width(SidebarWidth), GUILayout.ExpandHeight(true)); }
+            finally { GUI.backgroundColor = oldSidebarColor; }
             if (season2TitleArt != null && colorVisionMode == ColorVisionMode.Standard)
             {
                 var artRect = EditorGUILayout.GetControlRect(false, 94f);
@@ -2749,6 +2758,7 @@ namespace StoriesOfYggdrasil.OSC
             }
             EditorGUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
+            DrawSidebarButton("Write Defaults · " + (generatedWriteDefaults ? "ON" : "OFF"), tab == StudioTab.AnimatorSetup && animationPage == AnimationPage.WriteDefaults, OpenWriteDefaultsWorkspace);
             EditorGUILayout.LabelField("v" + Version + " • " + BuildNumber, EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.LabelField("Distribution " + DistributionVersion, EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndVertical();
@@ -2757,7 +2767,11 @@ namespace StoriesOfYggdrasil.OSC
         private int DrawWorkspaceSection(string label, int selected, string[] options)
         {
             EditorGUI.BeginChangeCheck();
-            var next = EditorGUILayout.Popup(label, Mathf.Clamp(selected, 0, options.Length - 1), options);
+            var old = GUI.backgroundColor;
+            if (colorVisionMode == ColorVisionMode.Standard) GUI.backgroundColor = new Color32(245, 215, 196, 255);
+            int next;
+            try { next = EditorGUILayout.Popup(label, Mathf.Clamp(selected, 0, options.Length - 1), options); }
+            finally { GUI.backgroundColor = old; }
             if (EditorGUI.EndChangeCheck())
             {
                 scroll = Vector2.zero;
@@ -2817,6 +2831,7 @@ namespace StoriesOfYggdrasil.OSC
                     DrawManagedRepairCenter();
                     break;
                 case ToolsPage.Display:
+                    DrawInstallationDiagnostics();
                     DrawAccessibilitySettings();
                     DrawUpdaterCard();
                     break;
@@ -2851,9 +2866,7 @@ namespace StoriesOfYggdrasil.OSC
             DrawWriteDefaultsPreference();
             if (GUILayout.Button("Open Write Defaults audit / conversion"))
             {
-                animationPage = AnimationPage.Setup;
-                tab = StudioTab.AnimatorSetup;
-                scroll = Vector2.zero;
+                OpenWriteDefaultsWorkspace();
             }
             DrawTagRow("Avatar", avatarDescriptor != null ? "✓ Ready" : "✕ Missing", "Descriptor");
             DrawTagRow("FX", fxController != null ? (IsSafeFxCopy(fxController) ? "✓ Safe Copy" : "! Original") : "✕ Missing", "Working controller");
@@ -11003,9 +11016,10 @@ namespace StoriesOfYggdrasil.OSC
         {
             // Keep legacy enum destinations intact; group all three action types in one workspace.
             var section = animationPage == AnimationPage.Resources ? 0 :
-                animationPage == AnimationPage.Evasion ? 2 : animationPage == AnimationPage.Setup ? 3 : 1;
+                animationPage == AnimationPage.Evasion ? 2 : animationPage == AnimationPage.Setup ? 3 :
+                animationPage == AnimationPage.WriteDefaults ? 4 : 1;
             var next = DrawWorkspaceSection("FX section", section,
-                new[] { "Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement" });
+                new[] { "Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement", "Write Defaults" });
             if (next != section)
             {
                 switch (next)
@@ -11014,6 +11028,7 @@ namespace StoriesOfYggdrasil.OSC
                     case 1: animationPage = lastActionAnimationPage; break;
                     case 2: animationPage = AnimationPage.Evasion; break;
                     case 3: animationPage = AnimationPage.Setup; break;
+                    case 4: animationPage = AnimationPage.WriteDefaults; break;
                 }
             }
             if (animationPage == AnimationPage.Spells || animationPage == AnimationPage.Technicks || animationPage == AnimationPage.Items)
@@ -11043,6 +11058,9 @@ namespace StoriesOfYggdrasil.OSC
                 case AnimationPage.Setup:
                     DrawAnimationMaintenance();
                     break;
+                case AnimationPage.WriteDefaults:
+                    DrawWriteDefaultsAuthoring();
+                    break;
             }
         }
 
@@ -11063,7 +11081,7 @@ namespace StoriesOfYggdrasil.OSC
             DrawTagRow("Animator", missingAnimator == 0 ? "✓ Ready" : "! " + missingAnimator + " missing", "SoY parameters");
             DrawTagRow("Expressions", missingExpression == 0 ? "✓ Ready" : "! " + missingExpression + " missing", "OSC parameters");
 
-            DrawWriteDefaultsAuthoring();
+            if (GUILayout.Button("Write Defaults — audit / conversion")) OpenWriteDefaultsWorkspace();
             DrawMovementLockAuthoring();
 
             if (GUILayout.Button("OPEN AVATAR SETUP / REPAIR", GUILayout.Height(largeControls ? 44f : 34f)))
@@ -11383,6 +11401,167 @@ namespace StoriesOfYggdrasil.OSC
             var script = MonoScript.FromScriptableObject(this);
             var path = script == null ? string.Empty : AssetDatabase.GetAssetPath(script);
             return !string.IsNullOrEmpty(path) && path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Installation audit is deliberately read-only. Compare the on-disk manifest/source
+        // with the constant baked into this running editor assembly, not cached update metadata.
+        private const string VccPackageId = "com.storiesofyggdrasil.osc";
+        [Serializable]
+        private sealed class InstallationManifest
+        {
+            public string name;
+            public string version;
+        }
+
+        private string installedPackageVersion = string.Empty;
+        private string installedSourceVersion = string.Empty;
+        private string installedSdkVersion = string.Empty;
+        private string installationSourcePath = string.Empty;
+        private string installationAuditError = string.Empty;
+        private double nextInstallationAuditAt;
+        private bool installationIsVcc;
+        private bool installationMismatch;
+
+        private static string ReadInstalledManifestVersion(string path, string expectedName)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return string.Empty;
+            var manifest = JsonUtility.FromJson<InstallationManifest>(File.ReadAllText(path));
+            return manifest != null && manifest.name == expectedName ? manifest.version ?? string.Empty : string.Empty;
+        }
+
+        private static string ReadInstalledSourceVersion(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return string.Empty;
+            using (var reader = new StreamReader(path))
+            {
+                // The distribution declaration is in the source header. Do not load embedded art.
+                for (var i = 0; i < 100 && !reader.EndOfStream; i++)
+                {
+                    var line = reader.ReadLine();
+                    var match = System.Text.RegularExpressions.Regex.Match(line ?? string.Empty,
+                        @"^\s*private const string DistributionVersion\s*=\s*""([^""]+)"";");
+                    if (match.Success) return match.Groups[1].Value;
+                }
+            }
+            return string.Empty;
+        }
+
+        private void RefreshInstallationAudit(bool force = false)
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (!force && now < nextInstallationAuditAt) return;
+            nextInstallationAuditAt = now + 8d;
+            var previousMismatch = installationMismatch;
+            installedPackageVersion = installedSourceVersion = installedSdkVersion = installationAuditError = string.Empty;
+            installationSourcePath = string.Empty;
+            installationIsVcc = false;
+            try
+            {
+                var root = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+                var script = MonoScript.FromScriptableObject(this);
+                installationSourcePath = script == null ? string.Empty : AssetDatabase.GetAssetPath(script);
+                var packages = UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages();
+                var own = packages.FirstOrDefault(p => p.name == VccPackageId);
+                var sdk = packages.FirstOrDefault(p => p.name == "com.vrchat.avatars");
+                var sdkDir = Path.Combine(root, "Packages", "com.vrchat.avatars");
+                if (!Directory.Exists(sdkDir) && sdk != null) sdkDir = sdk.resolvedPath;
+                installedSdkVersion = ReadInstalledManifestVersion(Path.Combine(sdkDir, "package.json"), "com.vrchat.avatars");
+                installationIsVcc = installationSourcePath.StartsWith("Packages/" + VccPackageId + "/", StringComparison.Ordinal);
+                if (installationIsVcc)
+                {
+                    var dir = Path.Combine(root, "Packages", VccPackageId);
+                    if (!Directory.Exists(dir) && own != null) dir = own.resolvedPath;
+                    installedPackageVersion = ReadInstalledManifestVersion(Path.Combine(dir, "package.json"), VccPackageId);
+                    installedSourceVersion = ReadInstalledSourceVersion(Path.Combine(dir, "Editor", "StoriesOfYggdrasilOSCContactSystem.cs"));
+                }
+                else if (installationSourcePath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+                    installedSourceVersion = ReadInstalledSourceVersion(Path.Combine(root, installationSourcePath));
+                else
+                    installationAuditError = "Unable to resolve the running editor script path.";
+                if (string.IsNullOrEmpty(installedSourceVersion) || (installationIsVcc && string.IsNullOrEmpty(installedPackageVersion)))
+                    installationAuditError = "Could not read installed version metadata. Check the source/package location.";
+                if (!installationIsVcc && own != null)
+                    installationAuditError = "A VCC package is registered alongside a non-package editor script. Review duplicate installations.";
+            }
+            catch (Exception error)
+            {
+                installationAuditError = error.Message;
+            }
+            installationMismatch = (!string.IsNullOrEmpty(installedSourceVersion) && installedSourceVersion != DistributionVersion) ||
+                (installationIsVcc && !string.IsNullOrEmpty(installedPackageVersion) && installedPackageVersion != DistributionVersion);
+            if (installationMismatch && !previousMismatch)
+            {
+                Debug.LogWarning("[Stories OSC] Installed/running version mismatch: running " + DistributionVersion +
+                    ", package " + installedPackageVersion + ", source " + installedSourceVersion);
+                Repaint();
+            }
+            else if (previousMismatch != installationMismatch) Repaint();
+        }
+
+        private static string AuditValue(string value)
+        {
+            return string.IsNullOrEmpty(value) ? "Not resolved" : value;
+        }
+
+        private void DrawInstallationMismatchWarning()
+        {
+            if (!installationMismatch) return;
+            EditorGUILayout.HelpBox("The installed tool version differs from the running Unity assembly. Avoid avatar changes until the versions match. Open Installation Diagnostics for recovery.", MessageType.Warning);
+            if (GUILayout.Button("Open Installation Diagnostics"))
+                NavigateFeature(StudioTab.Tools, () => toolsPage = ToolsPage.Display);
+        }
+
+        private void DrawInstallationDiagnostics()
+        {
+            RefreshInstallationAudit();
+            BeginCard("Installation Diagnostics");
+            EditorGUILayout.LabelField("Running version", DistributionVersion);
+            EditorGUILayout.LabelField("Installed source version", AuditValue(installedSourceVersion));
+            EditorGUILayout.LabelField("Installed VCC version", installationIsVcc ? AuditValue(installedPackageVersion) : "Not applicable");
+            EditorGUILayout.LabelField("Installation method", installationIsVcc ? "VCC / VPM" : CanUseStandaloneUpdater() ? "Standalone / Assets" : "Unresolved");
+            EditorGUILayout.LabelField("Unity", Application.unityVersion);
+            EditorGUILayout.LabelField("Avatars SDK", AuditValue(installedSdkVersion));
+            EditorGUILayout.LabelField("Assembly", typeof(StoriesOfYggdrasilOSCContactSystem).Assembly.GetName().Name, wrappedLabel);
+            EditorGUILayout.LabelField("Source", AuditValue(installationSourcePath), wrappedLabel);
+            EditorGUILayout.LabelField("Avatar compatibility", Version + " / " + BuildNumber + " · Protocol " + OscProtocolVersion);
+            if (installationMismatch)
+                EditorGUILayout.HelpBox("Version mismatch — request a clean script compilation before authoring.", MessageType.Warning);
+            else if (!string.IsNullOrEmpty(installationAuditError))
+                EditorGUILayout.HelpBox(installationAuditError, MessageType.Warning);
+            else
+                EditorGUILayout.HelpBox("Installed version and running editor match. This does not certify avatar runtime behavior.", MessageType.Info);
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Refresh audit")) RefreshInstallationAudit(true);
+            if (GUILayout.Button("Copy report"))
+                EditorGUIUtility.systemCopyBuffer = "Running: " + DistributionVersion + "\nSource: " + AuditValue(installedSourceVersion) +
+                    "\nVCC: " + AuditValue(installedPackageVersion) + "\nSDK: " + AuditValue(installedSdkVersion) +
+                    "\nUnity: " + Application.unityVersion + "\nPath: " + AuditValue(installationSourcePath) +
+                    "\nMismatch: " + installationMismatch + "\nAudit: " + installationAuditError;
+            EditorGUILayout.EndHorizontal();
+            using (new EditorGUI.DisabledScope(stagedPreview != null || EditorApplication.isCompiling ||
+                EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isUpdating ||
+                updateRequest != null || updateDownloadRequest != null || updateChecksumRequest != null))
+            {
+                if (GUILayout.Button("Recompile scripts (clean build cache)"))
+                    ConfirmCleanScriptCompilation();
+            }
+            EditorGUILayout.LabelField("Save your work first. Recompilation is explicit and can reload the editor; the tool does not delete Assets, Packages or ProjectSettings.", wrappedLabel);
+            EndCard();
+        }
+
+        private static void ConfirmCleanScriptCompilation()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (!EditorUtility.DisplayDialog("Clean script compilation",
+                "Unity will rebuild script assemblies and may reload the editor. Save your work and finish any staged changes first. No avatar or package files are deleted by this tool.", "Recompile", "Cancel")) return;
+            EditorApplication.delayCall += RequestCleanScriptCompilation;
+        }
+
+        private static void RequestCleanScriptCompilation()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            UnityEditor.Compilation.CompilationPipeline.RequestScriptCompilation(
+                UnityEditor.Compilation.RequestScriptCompilationOptions.CleanBuildCache);
         }
 
         private void DrawUpdaterCard()
@@ -12876,6 +13055,11 @@ namespace StoriesOfYggdrasil.OSC
             if (GUILayout.Button("SAVE NEW-RECEIVER ATTACHMENT PREFERENCE", GUILayout.Height(24f))) SaveEditorPreferences();
             EditorGUILayout.HelpBox("Existing bone-parented receivers are left in place. Do not add a second constraint to a bone-parented host; migration must explicitly detach it first.", MessageType.Warning);
             EndCard();
+        }
+
+        private void OpenWriteDefaultsWorkspace()
+        {
+            NavigateFeature(StudioTab.AnimatorSetup, () => animationPage = AnimationPage.WriteDefaults);
         }
 
         private void DrawWriteDefaultsPreference()
@@ -17019,11 +17203,26 @@ namespace StoriesOfYggdrasil.OSC
             Repaint();
         }
 
-        private static void BeginCard(string title)
+        private void BeginCard(string title)
         {
-            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-            EditorGUILayout.LabelField(title, EditorStyles.boldLabel);
-            EditorGUILayout.Space(2f);
+            var standard = colorVisionMode == ColorVisionMode.Standard;
+            var old = GUI.backgroundColor;
+            if (standard)
+                GUI.backgroundColor = EditorGUIUtility.isProSkin ? (Color)new Color32(232, 209, 201, 255) : new Color32(250, 236, 221, 255);
+            try { EditorGUILayout.BeginVertical(EditorStyles.helpBox); }
+            finally { GUI.backgroundColor = old; }
+            if (standard)
+            {
+                var height = Mathf.Max(23f, 23f * AccessibilityScale);
+                var rect = EditorGUILayout.GetControlRect(false, height);
+                EditorGUI.DrawRect(rect, EditorGUIUtility.isProSkin ? (Color)new Color32(48, 29, 30, 255) : new Color32(242, 222, 199, 255));
+                EditorGUI.DrawRect(new Rect(rect.x, rect.y, 3f, rect.height), AccentColor);
+                EditorGUI.DrawRect(new Rect(rect.x, rect.yMax - 1f, rect.width, 1f),
+                    EditorGUIUtility.isProSkin ? (Color)new Color32(111, 69, 49, 255) : new Color32(183, 123, 82, 255));
+                GUI.Label(new Rect(rect.x + 8f, rect.y, Mathf.Max(0f, rect.width - 12f), rect.height), title, cardTitleStyle);
+            }
+            else EditorGUILayout.LabelField(title, cardTitleStyle);
+            EditorGUILayout.Space(4f);
         }
 
         private static void EndCard()

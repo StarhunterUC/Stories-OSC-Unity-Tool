@@ -9,8 +9,8 @@ s = source.decode("utf-8-sig")
 for marker in (
     'private const int OscProtocolVersion = 21;',
     'private const string BuildNumber = "TB19.3";',
-    'private const string DistributionVersion = "0.5.12-qol.8";',
-    '"Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement"',
+    'private const string DistributionVersion = "0.5.12-qol.9";',
+    '"Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement", "Write Defaults"',
     'selectedPresentationIds = { -1, -1, -1 }',
     'visible.FindIndex(x => id(x) == selectedPresentationIds[slot])',
     'DrawPresentationSelection(ActionAnimationKind.Spell, visible',
@@ -79,7 +79,7 @@ for marker in ('StoriesOSC.QoL.Navigation.v1.', 'AvatarContextProjectToken()',
                'descriptor and root', 'DrawWriteDefaultsPreference();'):
     assert marker in s, marker
 routes = s.split('private void DrawFeatureSearchResults()', 1)[1].split('private void DrawSidebarNavigation()', 1)[0]
-assert routes.count('DrawFeatureResult(') == 22
+assert routes.count('DrawFeatureResult(') == 23
 assert 'InstallAllBridgeHooks(' not in routes
 assert 'RunManagedRepair(' not in routes
 assert 'EnsureSafeFxCopy(' not in routes
