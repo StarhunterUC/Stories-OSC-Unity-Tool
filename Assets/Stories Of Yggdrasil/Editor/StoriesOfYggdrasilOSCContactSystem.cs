@@ -1466,6 +1466,9 @@ namespace StoriesOfYggdrasil.OSC
         private bool showContactUtilities;
         private bool showAnimationAdvanced;
         private bool generatedWriteDefaults;
+        private bool qolAdvancedMode;
+        private bool showWriteDefaultsAudit;
+        private string writeDefaultsResult = "No conversion performed.";
         private bool showHelpfulReceiverEditor;
         private bool helpfulUseConstraintForNew;
         private float runtimeTestHpPercent = 1f;
@@ -1861,6 +1864,13 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
             scroll = EditorGUILayout.BeginScrollView(scroll);
             DrawProjectFields();
+            var advanced = EditorGUILayout.Popup("Configuration mode", qolAdvancedMode ? 1 : 0,
+                new[] { "Basic", "Advanced" }) == 1;
+            if (advanced != qolAdvancedMode)
+            {
+                qolAdvancedMode = advanced;
+                SaveEditorPreferences();
+            }
             if (tab != StudioTab.Setup)
                 compatibilityCardWasVisible = false;
             DrawActiveWorkspace();
@@ -2502,7 +2512,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
             EditorGUILayout.LabelField("v" + Version + " • " + BuildNumber, EditorStyles.centeredGreyMiniLabel);
-            EditorGUILayout.LabelField("QoL / VCC Preview 2", EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("QoL / VCC Preview 3", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndVertical();
         }
 
@@ -2600,6 +2610,7 @@ namespace StoriesOfYggdrasil.OSC
                 RefreshHealthAudit();
             EditorGUILayout.EndHorizontal();
 
+            DrawWriteDefaultsPreference();
             DrawTagRow("Avatar", avatarDescriptor != null ? "✓ Ready" : "✕ Missing", "Descriptor");
             DrawTagRow("FX", fxController != null ? (IsSafeFxCopy(fxController) ? "✓ Safe Copy" : "! Original") : "✕ Missing", "Working controller");
             DrawTagRow("Parameters", expressionParameters != null ? "✓ Assigned" : "✕ Missing", "Expression Parameters");
@@ -2783,9 +2794,14 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.EndHorizontal();
 
             DrawTB19ManagedMigrationControls();
-            showManagedTechnicalRepairs = EditorGUILayout.Foldout(
-                showManagedTechnicalRepairs, "Advanced parameter and Animator repairs", true);
-            if (showManagedTechnicalRepairs)
+            if (!qolAdvancedMode)
+            {
+                EditorGUILayout.LabelField("Specific parameter and Animator repairs are available in Advanced configuration mode.", wrappedLabel);
+            }
+            else
+                showManagedTechnicalRepairs = EditorGUILayout.Foldout(
+                    showManagedTechnicalRepairs, "Advanced parameter and Animator repairs", true);
+            if (qolAdvancedMode && showManagedTechnicalRepairs)
             {
                 EditorGUILayout.HelpBox(
                     "These operations are for specific diagnosed faults. The standard Prepare / Repair workflow is in Setup & Preflight. FX mutations require a safe copy.",
@@ -4000,6 +4016,7 @@ namespace StoriesOfYggdrasil.OSC
             contactAttachmentMode = (ContactAttachmentMode)EditorPrefs.GetInt("StoriesOSC.v058.TB6.ContactAttachmentMode", (int)ContactAttachmentMode.ContactObject);
             constraintMaintainOffset = EditorPrefs.GetBool("StoriesOSC.v058.TB6.ConstraintMaintainOffset", true);
             constraintWeight = EditorPrefs.GetFloat("StoriesOSC.v058.TB6.ConstraintWeight", 1f);
+            qolAdvancedMode = EditorPrefs.GetBool("StoriesOSC.QoL.AdvancedMode", false);
             generatedWriteDefaults = EditorPrefs.GetBool("StoriesOSC.PR171.GeneratedWriteDefaults", false);
             helpfulUseConstraintForNew = EditorPrefs.GetBool("StoriesOSC.PR171.HelpfulHeadConstraintNew", false);
         }
@@ -4019,6 +4036,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorPrefs.SetInt("StoriesOSC.v058.TB6.ContactAttachmentMode", (int)contactAttachmentMode);
             EditorPrefs.SetBool("StoriesOSC.v058.TB6.ConstraintMaintainOffset", constraintMaintainOffset);
             EditorPrefs.SetFloat("StoriesOSC.v058.TB6.ConstraintWeight", constraintWeight);
+            EditorPrefs.SetBool("StoriesOSC.QoL.AdvancedMode", qolAdvancedMode);
             EditorPrefs.SetBool("StoriesOSC.PR171.GeneratedWriteDefaults", generatedWriteDefaults);
             EditorPrefs.SetBool("StoriesOSC.PR171.HelpfulHeadConstraintNew", helpfulUseConstraintForNew);
         }
@@ -4752,7 +4770,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
             EditorGUILayout.LabelField(id + " — " + name, cardTitleStyle);
             EditorGUI.BeginChangeCheck();
-            var nextEnabled = EditorGUILayout.ToggleLeft("Enable presentation", enabled);
+            var nextEnabled = EditorGUILayout.ToggleLeft("Enable action binding", enabled);
             EditorGUILayout.LabelField(source, wrappedLabel);
             var custom = LoadClipFromPath(clipPath);
             if (IsLegacyGeneratedEmptyPresentation(clipPath)) custom = null;
@@ -4804,6 +4822,23 @@ namespace StoriesOfYggdrasil.OSC
             }
         }
 
+        private void DrawActionBuildControls(ActionAnimationKind kind, int installedCount, Action rebuild)
+        {
+            using (new EditorGUI.DisabledScope(fxController == null || installedCount == 0))
+            {
+                if (GUILayout.Button("Build / Repair " + kind + " FX", GUILayout.Height(largeControls ? 42f : 32f)))
+                {
+                    SyncInstalledActionAnimationProfile(kind);
+                    rebuild();
+                }
+            }
+            if (qolAdvancedMode && GUILayout.Button("Sync profile only (no FX rebuild)"))
+            {
+                var changed = SyncInstalledActionAnimationProfile(kind);
+                Log(BuildNumber + " " + kind + " automation sync updated " + changed + " profile field(s).");
+            }
+        }
+
         private void DrawSpellAnimationBuilder()
         {
             BeginCard("Spell Automation & Presentation");
@@ -4816,21 +4851,7 @@ namespace StoriesOfYggdrasil.OSC
                 MessageType.Info);
             DrawTagRow("Installed Spells", installed.Length.ToString(), installed.Length == 0 ? "Create/repair spell Contacts or Raycasts first" : "Automatically discovered from managed action objects");
 
-            EditorGUILayout.BeginHorizontal();
-            if (GUILayout.Button("SYNC INSTALLED SPELLS", GUILayout.Height(largeControls ? 38f : 28f)))
-            {
-                var changed = SyncInstalledActionAnimationProfile(ActionAnimationKind.Spell);
-                Log(BuildNumber + " spell automation sync updated " + changed + " profile field(s).");
-            }
-            using (new EditorGUI.DisabledScope(fxController == null || installed.Length == 0))
-            {
-                if (GUILayout.Button("AUTOMATE / REPAIR INSTALLED SPELLS", GUILayout.Height(largeControls ? 38f : 28f)))
-                {
-                    SyncInstalledActionAnimationProfile(ActionAnimationKind.Spell);
-                    RebuildSpellCastAnimationLayer();
-                }
-            }
-            EditorGUILayout.EndHorizontal();
+            DrawActionBuildControls(ActionAnimationKind.Spell, installed.Length, RebuildSpellCastAnimationLayer);
 
             var shared = LoadClipFromPath(animationProfile.defaultSpellPresentationClipPath);
             var nextShared = (AnimationClip)EditorGUILayout.ObjectField("Shared Spell Cast", shared, typeof(AnimationClip), false);
@@ -4892,14 +4913,6 @@ namespace StoriesOfYggdrasil.OSC
                     ref binding.enabled, ref binding.clipPath, ref binding.recoverySeconds, ref binding.contactWindowSeconds);
             }
 
-            using (new EditorGUI.DisabledScope(fxController == null || installed.Length == 0))
-            {
-                if (GUILayout.Button("BUILD / REPAIR AUTOMATED SPELL LAYERS", GUILayout.Height(largeControls ? 50f : 38f)))
-                {
-                    SyncInstalledActionAnimationProfile(ActionAnimationKind.Spell);
-                    RebuildSpellCastAnimationLayer();
-                }
-            }
             EditorGUILayout.HelpBox(
                 "TB17 no longer writes empty Raycast Cast clips into a spell as if they were required custom animations. Existing empty TB16-generated Cast placeholders are treated as legacy placeholders; non-empty clips are preserved as deliberate overrides.",
                 MessageType.None);
@@ -6085,21 +6098,8 @@ namespace StoriesOfYggdrasil.OSC
                 wrappedLabel);
             DrawTagRow("Installed " + kind + "s", installed.Length.ToString(), installed.Length == 0 ? "Create/repair managed actions first" : "Auto-discovered from the avatar hierarchy");
 
-            EditorGUILayout.BeginHorizontal();
-            if (GUILayout.Button("SYNC INSTALLED", GUILayout.Height(largeControls ? 38f : 28f)))
-            {
-                var changed = SyncInstalledActionAnimationProfile(kind);
-                Log(BuildNumber + " " + kind + " automation sync updated " + changed + " profile field(s).");
-            }
-            using (new EditorGUI.DisabledScope(fxController == null || installed.Length == 0))
-            {
-                if (GUILayout.Button("AUTOMATE / REPAIR", GUILayout.Height(largeControls ? 38f : 28f)))
-                {
-                    SyncInstalledActionAnimationProfile(kind);
-                    RebuildActionAnimationLayer(kind, parameterName, layerName, bindings);
-                }
-            }
-            EditorGUILayout.EndHorizontal();
+            DrawActionBuildControls(kind, installed.Length,
+                () => RebuildActionAnimationLayer(kind, parameterName, layerName, bindings));
 
             var defaultPath = kind == ActionAnimationKind.Technick
                 ? animationProfile.defaultTechnickPresentationClipPath
@@ -6136,12 +6136,6 @@ namespace StoriesOfYggdrasil.OSC
                     ref binding.enabled, ref binding.clipPath, ref binding.recoverySeconds, ref binding.contactWindowSeconds);
             }
 
-            using (new EditorGUI.DisabledScope(fxController == null || installed.Length == 0))
-                if (GUILayout.Button("BUILD / REPAIR AUTOMATED " + kind.ToString().ToUpperInvariant() + " LAYERS", GUILayout.Height(largeControls ? 50f : 38f)))
-                {
-                    SyncInstalledActionAnimationProfile(kind);
-                    RebuildActionAnimationLayer(kind, parameterName, layerName, bindings);
-                }
             EndCard();
         }
 
@@ -10781,8 +10775,11 @@ namespace StoriesOfYggdrasil.OSC
                 "TB17 automation discovers installed Spell/Technick/Item actions, repairs their profile bindings, generates functional gates and timer motions, and preserves optional shared/custom presentation clips.",
                 wrappedLabel);
 
-            showAnimationAdvanced = EditorGUILayout.Foldout(showAnimationAdvanced, "Advanced Maintenance", true);
-            if (showAnimationAdvanced)
+            if (qolAdvancedMode)
+                showAnimationAdvanced = EditorGUILayout.Foldout(showAnimationAdvanced, "Advanced Maintenance", true);
+            else
+                EditorGUILayout.LabelField("Individual I-Frame, alignment and binding maintenance: switch to Advanced.", wrappedLabel);
+            if (qolAdvancedMode && showAnimationAdvanced)
             {
                 DrawHealthSafetyCard();
                 DrawAnimationBindingAudit();
@@ -12554,37 +12551,170 @@ namespace StoriesOfYggdrasil.OSC
             EndCard();
         }
 
-        private void DrawWriteDefaultsAuthoring()
+        private void DrawWriteDefaultsPreference()
         {
-            BeginCard("Generated Animator Write Defaults");
-            var next = EditorGUILayout.Toggle("Write Defaults ON (new states)", generatedWriteDefaults);
-            if (next != generatedWriteDefaults)
+            var choice = EditorGUILayout.Popup("Write Defaults (new states)", generatedWriteDefaults ? 1 : 0,
+                new[] { "OFF", "ON" });
+            if ((choice == 1) != generatedWriteDefaults)
             {
-                generatedWriteDefaults = next;
+                generatedWriteDefaults = choice == 1;
                 SaveEditorPreferences();
             }
-            EditorGUILayout.HelpBox("Only states generated through the SoY AddHookState helper follow this preference. Default is OFF. Changing this setting alone does not alter existing states.", MessageType.Info);
-            using (new EditorGUI.DisabledScope(!IsSafeFxCopy(fxController)))
+        }
+
+        private static bool IsWriteDefaultsManagedLayer(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            var exact = new[] { CombatLayer, VitalLayer, MpGaugeLayer, MistGaugeLayer, ReactionLayer,
+                DiablosLayer, ArousalLayer, IFrameLayer, SpellAlignmentLayer, SpellCastLayer,
+                TechnickCastLayer, ItemUseLayer, SpellContactGateLayer, TechnickContactGateLayer,
+                ItemContactGateLayer, UnityMarkerLayer, EvasionLayer, MovementLockLayer, TB19FeatureLayer };
+            return exact.Contains(name) || Enum.GetValues(typeof(ResourceGaugeKind)).Cast<ResourceGaugeKind>()
+                .Any(kind => ResourceLayerName(kind) == name) ||
+                name.StartsWith(RaycastLayerPrefix, StringComparison.Ordinal) ||
+                name.StartsWith(RaycastTargetLayerPrefix, StringComparison.Ordinal) ||
+                name.StartsWith(HelpfulItemLayerPrefix, StringComparison.Ordinal);
+        }
+
+        private static HashSet<AnimatorState> WriteDefaultsStates(AnimatorStateMachine machine)
+        {
+            var reachable = new HashSet<UnityEngine.Object>();
+            CollectReachableAnimatorObjects(machine, reachable);
+            return new HashSet<AnimatorState>(reachable.OfType<AnimatorState>());
+        }
+
+        private List<AnimatorState> InspectWriteDefaults(out int excluded, out int foreignOn, out int foreignOff)
+        {
+            excluded = foreignOn = foreignOff = 0;
+            var allowed = new HashSet<AnimatorState>();
+            var protectedStates = new HashSet<AnimatorState>();
+            if (fxController == null) return allowed.ToList();
+            var layers = fxController.layers;
+            var synced = new HashSet<int>();
+            for (var i = 0; i < layers.Length; i++)
             {
-                if (GUILayout.Button("APPLY TO EXISTING SoY LAYERS", GUILayout.Height(28f)) &&
-                    EditorUtility.DisplayDialog("Apply Write Defaults?", "Set Write Defaults " + (generatedWriteDefaults ? "ON" : "OFF") + " on states in layers whose name starts with 'Stories Of Yggdrasil |'. Foreign layers remain untouched. Back up the safe FX controller before running.", "Apply", "Cancel"))
+                if (layers[i] == null) continue;
+                var source = layers[i].syncedLayerIndex;
+                if (source >= 0)
                 {
-                    var count = 0;
-                    foreach (var layer in fxController.layers.Where(layer => layer.name.StartsWith("Stories Of Yggdrasil |", StringComparison.Ordinal)))
-                    {
-                        if (layer.stateMachine == null) continue;
-                        foreach (var state in layer.stateMachine.states.Select(child => child.state).Where(state => state != null))
-                        {
-                            Undo.RecordObject(state, "Set SoY Animator Write Defaults");
-                            state.writeDefaultValues = generatedWriteDefaults;
-                            EditorUtility.SetDirty(state); count++;
-                        }
-                    }
-                    AssetDatabase.SaveAssets();
-                    Log("Set Write Defaults " + (generatedWriteDefaults ? "ON" : "OFF") + " on " + count + " SoY states.");
+                    synced.Add(i);
+                    if (source < layers.Length) synced.Add(source);
+                }
+            }
+            for (var i = 0; i < layers.Length; i++)
+            {
+                var layer = layers[i];
+                if (layer == null) continue;
+                var states = WriteDefaultsStates(layer.stateMachine);
+                if (IsWriteDefaultsManagedLayer(layer.name) && !synced.Contains(i))
+                    allowed.UnionWith(states);
+                else
+                    protectedStates.UnionWith(states);
+            }
+            foreignOn = protectedStates.Count(state => state.writeDefaultValues);
+            foreignOff = protectedStates.Count - foreignOn;
+            var ownerPath = AssetDatabase.GetAssetPath(fxController);
+            var safe = allowed.Where(state => !protectedStates.Contains(state) &&
+                AssetDatabase.IsSubAsset(state) && !string.IsNullOrEmpty(ownerPath) &&
+                string.Equals(AssetDatabase.GetAssetPath(state), ownerPath, StringComparison.Ordinal)).ToList();
+            excluded = allowed.Count - safe.Count;
+            return safe;
+        }
+
+        private void DrawWriteDefaultsAuthoring()
+        {
+            BeginCard("Animator Write Defaults");
+            DrawWriteDefaultsPreference();
+            EditorGUILayout.HelpBox("Choose OFF or ON before building FX. The setting applies to new Stories states; it never silently converts existing states. Match your avatar's Animator convention and test both modes.", MessageType.Info);
+            int excluded, protectedOn, protectedOff;
+            var states = InspectWriteDefaults(out excluded, out protectedOn, out protectedOff);
+            var on = states.Count(state => state.writeDefaultValues);
+            var off = states.Count - on;
+            EditorGUILayout.LabelField("Eligible Stories states: " + on + " ON / " + off + " OFF", wrappedLabel);
+            EditorGUILayout.LabelField("Protected graph states: " + protectedOn + " ON / " + protectedOff + " OFF; excluded shared/external states: " + excluded, wrappedLabel);
+            if ((on > 0 && off > 0) || (protectedOn > 0 && protectedOff > 0) ||
+                (protectedOn > 0 && off > 0) || (protectedOff > 0 && on > 0))
+                EditorGUILayout.HelpBox("Mixed Write Defaults detected. Do not convert foreign layers; verify animations, reset clips, contact gates and KO in Build & Test.", MessageType.Warning);
+            var changes = states.Count(state => state.writeDefaultValues != generatedWriteDefaults);
+            showWriteDefaultsAudit = EditorGUILayout.Foldout(showWriteDefaultsAudit, "Conversion details", true);
+            if (showWriteDefaultsAudit)
+            {
+                EditorGUILayout.LabelField("Known managed layer names only; nested states included. Synced layers and states shared with protected graphs or stored outside the selected controller are excluded.", wrappedLabel);
+                EditorGUILayout.LabelField("Changing the setting does not prove equivalent animation behavior. Conversion changes only the Write Defaults flag, not clips or transitions.", wrappedLabel);
+                EditorGUILayout.LabelField(writeDefaultsResult, wrappedLabel);
+            }
+            if (!qolAdvancedMode)
+                EditorGUILayout.LabelField("To convert existing states, switch to Advanced configuration mode.", wrappedLabel);
+            else
+            {
+                using (new EditorGUI.DisabledScope(!IsSafeFxCopy(fxController) || changes == 0 || stagedPreview != null))
+                {
+                    if (GUILayout.Button("Apply " + (generatedWriteDefaults ? "ON" : "OFF") + " to " + changes + " Stories state(s)") &&
+                        EditorUtility.DisplayDialog("Convert Stories Write Defaults?",
+                            "Change only " + changes + " eligible state(s) in the selected safe FX copy. A full controller backup is required first. Protected layers are excluded. Test your avatar after conversion.", "Back up & apply", "Cancel"))
+                        ApplyManagedWriteDefaults();
                 }
             }
             EndCard();
+        }
+
+        private void ApplyManagedWriteDefaults()
+        {
+            if (!qolAdvancedMode || !IsSafeFxCopy(fxController) || stagedPreview != null) return;
+            int excluded, protectedOn, protectedOff;
+            var mode = generatedWriteDefaults;
+            var changes = InspectWriteDefaults(out excluded, out protectedOn, out protectedOff)
+                .Where(state => state.writeDefaultValues != mode).ToList();
+            if (changes.Count == 0) return;
+            string backup;
+            try
+            {
+                AssetDatabase.SaveAssets();
+                backup = CreateAnimatorIntegrityBackup("write_defaults_" + (mode ? "on" : "off"));
+                if (string.IsNullOrEmpty(backup) || AssetDatabase.LoadAssetAtPath<AnimatorController>(backup) == null)
+                    throw new InvalidOperationException("Controller backup could not be verified.");
+                lastAnimatorIntegrityBackupPath = backup;
+            }
+            catch (Exception error)
+            {
+                writeDefaultsResult = "No conversion: " + error.Message;
+                EditorUtility.DisplayDialog("Write Defaults blocked", writeDefaultsResult, "OK");
+                return;
+            }
+            Undo.IncrementCurrentGroup();
+            var group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Stories OSC Write Defaults");
+            try
+            {
+                foreach (var state in changes)
+                {
+                    Undo.RecordObject(state, "Set SoY Animator Write Defaults");
+                    state.writeDefaultValues = mode;
+                    EditorUtility.SetDirty(state);
+                }
+                Undo.FlushUndoRecordObjects();
+                if (changes.Any(state => state == null || state.writeDefaultValues != mode))
+                    throw new InvalidOperationException("Write Defaults verification failed.");
+                EditorUtility.SetDirty(fxController);
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(group);
+                writeDefaultsResult = "Converted " + changes.Count + " state(s) to " + (mode ? "ON" : "OFF") + ". Backup: " + backup;
+                Log(writeDefaultsResult);
+            }
+            catch (Exception error)
+            {
+                try
+                {
+                    Undo.RevertAllDownToGroup(group);
+                    AssetDatabase.SaveAssets();
+                    writeDefaultsResult = "Conversion rolled back: " + error.Message + ". Backup: " + backup;
+                }
+                catch (Exception rollbackError)
+                {
+                    writeDefaultsResult = "Rollback could not be verified: " + rollbackError.Message + ". Restore backup: " + backup;
+                }
+                EditorUtility.DisplayDialog("Write Defaults conversion failed", writeDefaultsResult, "OK");
+            }
         }
 
         private bool EnsureHelpfulItemHeadReceiverBus()
