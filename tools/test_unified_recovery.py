@@ -49,3 +49,13 @@ assert g.tick(2,ko=True)=="wait"
 assert 'private const int OscProtocolVersion = 21;' in s
 assert json.loads((root/"unified-release.json").read_text())["publish"] is False
 print("Recovery static checks and neutral/recovery gate model passed; runtime untested.")
+
+assert "Add missing targeting controls here" in s
+assert 'needed.Remove("Targeting")' in s
+assert "Undo.SetCurrentGroupName(\"Add SoY Targeting Controls\")" in s
+def planned(free, core_needed, targeting_needed):
+    return core_needed + (1 if targeting_needed and free > core_needed else 0)
+assert planned(4,4,True)==4
+assert planned(5,4,True)==5
+assert planned(1,0,True)==1
+print("Optional targeting menu capacity and explicit repair checks passed.")

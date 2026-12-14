@@ -6565,6 +6565,7 @@ namespace StoriesOfYggdrasil.OSC
             {
                 if (GUILayout.Button("INSTALL SYSTEM MENU HERE", GUILayout.Height(36f)))
                     InstallSystemMenuAtCurrentDestination();
+                if (GUILayout.Button("Add missing targeting controls here")) InstallTargetingControlsAtCurrentDestination();
             }
 
             var target = (VRCExpressionsMenu)EditorGUILayout.ObjectField(
@@ -6743,6 +6744,80 @@ namespace StoriesOfYggdrasil.OSC
 
         // Installs the core SoY structure as child assets linked to the exact selected
         // menu. Existing foreign controls and menu assets are never replaced.
+        // An existing Targeting page can be repaired without replacing its asset or parent link.
+        private void InstallTargetingControlsAtCurrentDestination()
+        {
+            var menu = manualMenuTarget;
+            var path = menu == null ? string.Empty : AssetDatabase.GetAssetPath(menu);
+            if (string.IsNullOrEmpty(path) || !path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+                avatarDescriptor == null || expressionParameters == null || avatarDescriptor.expressionParameters != expressionParameters ||
+                stagedPreview != null || EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                EditorUtility.DisplayDialog("Targeting controls", "Choose a saved editable menu and descriptor-assigned Expression Parameters first.", "OK");
+                return;
+            }
+            var configs = new[] {
+                new { Param = RaycastTargetingParameter, Label = "Targeting Crosshair", Type = VRCExpressionsMenu.Control.ControlType.Toggle },
+                new { Param = RaycastFireParameter, Label = "Projectile Fire", Type = VRCExpressionsMenu.Control.ControlType.Button }
+            };
+            var existing = menu.controls ?? new List<VRCExpressionsMenu.Control>();
+            var missing = new List<VRCExpressionsMenu.Control>();
+            foreach (var config in configs)
+            {
+                var parameters = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>()).Where(p => p != null && p.name == config.Param).ToArray();
+                if (parameters.Length != 1 || parameters[0].valueType != VRCExpressionParameters.ValueType.Bool)
+                {
+                    EditorUtility.DisplayDialog("Targeting controls", "Missing, duplicate or wrong-type Bool: " + config.Param + ". Repair bridge parameters first.", "OK");
+                    return;
+                }
+                var matches = existing.Where(c => c != null && c.parameter != null && c.parameter.name == config.Param).ToArray();
+                if (matches.Length > 1 || (matches.Length == 1 && (matches[0].type != config.Type || !Mathf.Approximately(matches[0].value, 1f))))
+                {
+                    EditorUtility.DisplayDialog("Targeting controls", "Existing control conflicts with " + config.Param + ". Review manually.", "OK");
+                    return;
+                }
+                if (matches.Length == 0)
+                    missing.Add(new VRCExpressionsMenu.Control { name = config.Label, type = config.Type,
+                        parameter = new VRCExpressionsMenu.Control.Parameter { name = config.Param }, value = 1f });
+            }
+            if (missing.Count == 0) { Log("Targeting controls already present."); return; }
+            if (existing.Count + missing.Count > ManualMenuCapacity)
+            {
+                EditorUtility.DisplayDialog("Targeting controls", "Not enough free menu slots. Choose another page.", "OK");
+                return;
+            }
+            if (!EditorUtility.DisplayDialog("Add targeting controls?", "Add " + missing.Count + " control(s) to " + path +
+                ". Existing entries stay unchanged. This does not create or repair Raycast FX.", "Back up & add", "Cancel")) return;
+            var folder = CurrentAvatarGeneratedFolder("Backups/Menus");
+            EnsureAssetFolder(folder);
+            var backup = AssetDatabase.GenerateUniqueAssetPath(folder + "/" + MakeSafeAssetName(menu.name) + "_targeting_backup.asset");
+            if (!AssetDatabase.CopyAsset(path, backup))
+            {
+                EditorUtility.DisplayDialog("Backup failed", "No controls added.", "OK");
+                return;
+            }
+            lastManualMenuBackupPath = backup;
+            Undo.IncrementCurrentGroup();
+            var group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Add SoY Targeting Controls");
+            try
+            {
+                Undo.RecordObject(menu, "Add SoY Targeting Controls");
+                if (menu.controls == null) menu.controls = new List<VRCExpressionsMenu.Control>();
+                menu.controls.AddRange(missing);
+                EditorUtility.SetDirty(menu);
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(group);
+                LoadManualMenuDraft();
+                Log("Added targeting controls; menu backup: " + backup);
+            }
+            catch (Exception error)
+            {
+                Undo.RevertAllDownToGroup(group);
+                Log("Targeting controls rolled back: " + error.Message + ". Backup: " + backup);
+            }
+        }
+
         private void InstallSystemMenuAtCurrentDestination()
         {
             var parent = manualMenuTarget;
@@ -6766,10 +6841,16 @@ namespace StoriesOfYggdrasil.OSC
                 c.type == VRCExpressionsMenu.Control.ControlType.SubMenu &&
                 c.subMenu == null && string.Equals(c.name, name, StringComparison.OrdinalIgnoreCase))).ToList();
             var additionalSlots = needed.Count - repairs.Count;
+            // Targeting is optional for a page that had room for the four original system entries.
+            if (parentControls.Count + additionalSlots > ManualMenuCapacity && needed.Contains("Targeting") && !repairs.Contains("Targeting"))
+            {
+                needed.Remove("Targeting");
+                additionalSlots--;
+            }
             if (needed.Count == 0)
             {
                 EditorUtility.DisplayDialog("Already installed",
-                    "The selected page already has the five main menu entries. No changes made.", "OK");
+                    "No missing system pages fit here. Select a different destination for Targeting or add its controls to an existing menu. No changes made.", "OK");
                 return;
             }
             if (parentControls.Count + additionalSlots > ManualMenuCapacity)
@@ -6780,7 +6861,7 @@ namespace StoriesOfYggdrasil.OSC
                 return;
             }
             if (!EditorUtility.DisplayDialog("Install Stories System Menu?",
-                "Create or repair Combat, Magicks, Technicks, Items and Targeting submenus under:\n" +
+                "Create or repair " + string.Join(", ", needed) + " submenus under:\n" +
                 assetPath + "\nExisting controls are preserved. An asset backup is created first.",
                 "Install", "Cancel"))
                 return;
@@ -13710,7 +13791,11 @@ namespace StoriesOfYggdrasil.OSC
                 EditorUtility.CopySerialized(presentation, clip);
                 clip.name = Path.GetFileNameWithoutExtension(path);
             }
-            else if (presentation == null) clip.ClearCurves();
+            else if (presentation == null)
+            {
+                clip.ClearCurves();
+                AnimationUtility.SetAnimationEvents(clip, Array.Empty<AnimationEvent>());
+            }
             var activeSet = new HashSet<GameObject>(activeObjects);
             var length = Mathf.Max(0.65f, clip.length);
             foreach (var obj in controlled.Where(x => x != null).Distinct())
