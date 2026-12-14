@@ -9,7 +9,7 @@ s = source.decode("utf-8-sig")
 for marker in (
     'private const int OscProtocolVersion = 21;',
     'private const string BuildNumber = "TB19.3";',
-    'QoL / VCC Preview 4',
+    'QoL / VCC Preview 5',
     '"Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement"',
     'selectedPresentationIds = { -1, -1, -1 }',
     'visible.FindIndex(x => id(x) == selectedPresentationIds[slot])',
@@ -35,7 +35,7 @@ assert selection([1, 10], 2) == 0
 assert selection([10, 2, 1], 2) == 2
 assert selection([], 2) == 0
 assert selection([1, 2], -1) == 0
-print("QoL.4 source checks and exact-ID selection model passed; Unity/VCC runtime untested.")
+print("QoL.5 source checks and exact-ID selection model passed; Unity/VCC runtime untested.")
 
 # New-state preference still funnels through a single creation point.
 assert s.count(".AddState(") == 1

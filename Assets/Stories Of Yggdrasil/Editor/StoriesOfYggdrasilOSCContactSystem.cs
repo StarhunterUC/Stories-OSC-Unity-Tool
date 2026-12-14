@@ -2638,7 +2638,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
             EditorGUILayout.LabelField("v" + Version + " • " + BuildNumber, EditorStyles.centeredGreyMiniLabel);
-            EditorGUILayout.LabelField("QoL / VCC Preview 4", EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("QoL / VCC Preview 5", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndVertical();
         }
 

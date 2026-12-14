@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import urlparse
 
 PACKAGE = "com.storiesofyggdrasil.osc"
-VERSION = "0.5.12-qol.4"
+VERSION = "0.5.12-qol.5"
 SCRIPT = "StoriesOfYggdrasilOSCContactSystem.cs"
 ASSET = Path("Assets/Stories Of Yggdrasil/Editor") / SCRIPT
 REPO = "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
@@ -29,14 +29,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--author-email", required=True)
-    parser.add_argument("--download-url", default=f"{REPO}/releases/download/v0.5.12-QoL.4/{ZIP}")
+    parser.add_argument("--download-url", default=f"https://starhunteruc.github.io/Stories-OSC-Unity-Tool/packages/{ZIP}")
     parser.add_argument("--listing-url", help="Only supply when preparing a candidate remote listing; no hosting is performed.")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     src = (root / SCRIPT).read_bytes()
     if src != (root / ASSET).read_bytes():
         raise SystemExit("Source copies differ")
-    if b"QoL / VCC Preview 4" not in src or b"CanUseStandaloneUpdater" not in src:
+    if b"QoL / VCC Preview 5" not in src or b"CanUseStandaloneUpdater" not in src:
         raise SystemExit("Wrong source baseline")
     if "@" not in args.author_email:
         raise SystemExit("Supply the approved public package contact email")
@@ -84,7 +84,10 @@ def main():
         with zipfile.ZipFile(out / ZIP, "w", zipfile.ZIP_DEFLATED) as z:
             for p in sorted(stage.rglob("*")):
                 if p.is_file():
-                    z.write(p, p.relative_to(stage).as_posix())
+                    entry = zipfile.ZipInfo(p.relative_to(stage).as_posix(), (2020, 1, 1, 0, 0, 0))
+                    entry.create_system = 3
+                    entry.external_attr = 0o100644 << 16
+                    z.writestr(entry, p.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
         shutil.copytree(stage, package)
     digest = hashlib.sha256((out / ZIP).read_bytes()).hexdigest()
     (out / (ZIP + ".sha256")).write_text(f"{digest}  {ZIP}\n", encoding="ascii")
