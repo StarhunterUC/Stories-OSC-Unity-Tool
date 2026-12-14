@@ -19,9 +19,10 @@ jobs:
           python tools/verify_tb19_technick_prototype.py
           python tools/verify_tb19_feature_publisher.py
           python tools/verify_tb18_2_contact_routing.py
+          python tools/verify_qol_preview.py
           python tools/build_vpm_preview.py --output "$RUNNER_TEMP/soy-vpm-preview" --author-email 19701472+StarhunterUC@users.noreply.github.com
       - uses: actions/upload-artifact@v4
         with:
-          name: soy-qol-vcc-preview
+          name: soy-qol-vcc-preview-2
           path: ${{ runner.temp }}/soy-vpm-preview/
           if-no-files-found: error

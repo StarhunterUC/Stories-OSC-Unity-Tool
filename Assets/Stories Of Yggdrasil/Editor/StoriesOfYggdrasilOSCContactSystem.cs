@@ -2502,7 +2502,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
             EditorGUILayout.LabelField("v" + Version + " • " + BuildNumber, EditorStyles.centeredGreyMiniLabel);
-            EditorGUILayout.LabelField("QoL / VCC Preview 1", EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("QoL / VCC Preview 2", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndVertical();
         }
 
@@ -4718,6 +4718,92 @@ namespace StoriesOfYggdrasil.OSC
             Log(BuildNumber + " automated all installed Spell/Technick/Item presentation + functional action layers. No per-action animation clip is required.");
         }
 
+        private readonly int[] selectedPresentationIds = { -1, -1, -1 };
+        private readonly bool[] showAllPresentationActions = new bool[3];
+
+        // Selection is an exact registry ID scoped by action kind, not a filtered list index.
+        // A search can hide a selection without reassigning it to an unrelated action.
+        private List<T> DrawPresentationSelection<T>(ActionAnimationKind kind, List<T> visible,
+            Func<T, int> id, Func<T, string> name)
+        {
+            var slot = (int)kind;
+            if (visible.Count == 0)
+            {
+                EditorGUILayout.HelpBox("No installed actions match the filter. Create the action first or clear the search.", MessageType.Info);
+                return new List<T>();
+            }
+            showAllPresentationActions[slot] = EditorGUILayout.ToggleLeft("Show all matching actions", showAllPresentationActions[slot]);
+            if (showAllPresentationActions[slot]) return visible;
+            var index = visible.FindIndex(x => id(x) == selectedPresentationIds[slot]);
+            var labels = new[] { "Select an installed action…" }
+                .Concat(visible.Select(x => id(x) + " — " + name(x))).ToArray();
+            var next = EditorGUILayout.Popup("Installed action", index + 1, labels);
+            if (next != index + 1)
+                selectedPresentationIds[slot] = next == 0 ? -1 : id(visible[next - 1]);
+            if (next == 0) return new List<T>();
+            return new List<T> { visible[next - 1] };
+        }
+
+        // Both spell and non-spell editors use the same presentation fields.
+        // Resolution, saved bindings, and functional rebuild methods remain kind-specific.
+        private void DrawPresentationFields(int id, string name, string source, AnimationClip resolved,
+            string overrideLabel, ref bool enabled, ref string clipPath, ref float recovery, ref float window)
+        {
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            EditorGUILayout.LabelField(id + " — " + name, cardTitleStyle);
+            EditorGUI.BeginChangeCheck();
+            var nextEnabled = EditorGUILayout.ToggleLeft("Enable presentation", enabled);
+            EditorGUILayout.LabelField(source, wrappedLabel);
+            var custom = LoadClipFromPath(clipPath);
+            if (IsLegacyGeneratedEmptyPresentation(clipPath)) custom = null;
+            var nextCustom = (AnimationClip)EditorGUILayout.ObjectField(overrideLabel, custom, typeof(AnimationClip), false);
+            if (custom == null && resolved != null)
+                EditorGUILayout.LabelField("Resolved presentation: " + AssetDatabase.GetAssetPath(resolved), wrappedLabel);
+            else if (custom == null)
+                EditorGUILayout.LabelField("Resolved presentation: generated automatic timer", wrappedLabel);
+            var nextRecovery = EditorGUILayout.FloatField("Recovery (seconds)", recovery);
+            var nextWindow = EditorGUILayout.FloatField("Contact window (seconds)", window);
+            if (EditorGUI.EndChangeCheck())
+            {
+                // Apply bounds only to fields actually edited; selecting a page is not an edit.
+                if (!Mathf.Approximately(recovery, nextRecovery)) recovery = Mathf.Max(0.1f, nextRecovery);
+                if (!Mathf.Approximately(window, nextWindow)) window = Mathf.Max(0.05f, nextWindow);
+                if (nextCustom != custom) clipPath = ClipPath(nextCustom);
+                enabled = nextEnabled;
+                SaveAnimationProfile();
+            }
+            EditorGUILayout.EndVertical();
+        }
+
+        private void DrawOpenActionPresentation(ActionAnimationKind kind, int id)
+        {
+            using (new EditorGUI.DisabledScope(stagedPreview != null))
+            {
+                if (!GUILayout.Button("Configure action FX / presentation", GUILayout.Height(largeControls ? 36f : 28f))) return;
+                selectedPresentationIds[(int)kind] = id;
+                showAllPresentationActions[(int)kind] = false;
+                switch (kind)
+                {
+                    case ActionAnimationKind.Spell:
+                        animationSpellSearch = string.Empty;
+                        animationPage = AnimationPage.Spells;
+                        break;
+                    case ActionAnimationKind.Technick:
+                        animationTechnickSearch = string.Empty;
+                        animationPage = AnimationPage.Technicks;
+                        break;
+                    case ActionAnimationKind.Item:
+                        animationItemSearch = string.Empty;
+                        animationPage = AnimationPage.Items;
+                        break;
+                }
+                lastActionAnimationPage = animationPage;
+                tab = StudioTab.AnimatorSetup;
+                scroll = Vector2.zero;
+                GUI.FocusControl(null);
+            }
+        }
+
         private void DrawSpellAnimationBuilder()
         {
             BeginCard("Spell Automation & Presentation");
@@ -4798,42 +4884,12 @@ namespace StoriesOfYggdrasil.OSC
 
             EditorGUILayout.Space(5f);
             EditorGUILayout.LabelField("Installed Spell Presentation Overrides", cardTitleStyle);
-            foreach (var binding in visible)
+            foreach (var binding in DrawPresentationSelection(ActionAnimationKind.Spell, visible, x => x.id, x => x.name))
             {
-                EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-                EditorGUILayout.BeginHorizontal();
-                EditorGUI.BeginChangeCheck();
-                binding.enabled = EditorGUILayout.Toggle(binding.enabled, GUILayout.Width(20f));
-                EditorGUILayout.LabelField(binding.id + " — " + binding.name, GUILayout.Width(AccessibilityScale > 1f ? 300f : 235f));
                 string source;
                 var resolved = ResolveSpellPresentationClip(binding, out source);
-                EditorGUILayout.LabelField(source, EditorStyles.miniLabel);
-                if (EditorGUI.EndChangeCheck()) SaveAnimationProfile();
-                EditorGUILayout.EndHorizontal();
-
-                var custom = LoadClipFromPath(binding.clipPath);
-                if (IsLegacyGeneratedEmptyPresentation(binding.clipPath))
-                    custom = null;
-                var nextCustom = (AnimationClip)EditorGUILayout.ObjectField("Per-spell Override", custom, typeof(AnimationClip), false);
-                if (nextCustom != custom)
-                {
-                    binding.clipPath = ClipPath(nextCustom);
-                    SaveAnimationProfile();
-                }
-                if (custom == null && resolved != null)
-                    EditorGUILayout.LabelField("Resolved presentation: " + AssetDatabase.GetAssetPath(resolved), EditorStyles.miniLabel);
-                else if (custom == null)
-                    EditorGUILayout.LabelField("Resolved presentation: generated automatic timer (no manual animation required)", EditorStyles.miniLabel);
-
-                var oldRecovery = binding.recoverySeconds;
-                var oldWindow = binding.contactWindowSeconds;
-                EditorGUILayout.BeginHorizontal();
-                binding.recoverySeconds = Mathf.Max(0.1f, EditorGUILayout.FloatField("Recovery", binding.recoverySeconds));
-                binding.contactWindowSeconds = Mathf.Max(0.05f, EditorGUILayout.FloatField("Contact Window", binding.contactWindowSeconds));
-                EditorGUILayout.EndHorizontal();
-                if (!Mathf.Approximately(oldRecovery, binding.recoverySeconds) || !Mathf.Approximately(oldWindow, binding.contactWindowSeconds))
-                    SaveAnimationProfile();
-                EditorGUILayout.EndVertical();
+                DrawPresentationFields(binding.id, binding.name, source, resolved, "Per-spell Override",
+                    ref binding.enabled, ref binding.clipPath, ref binding.recoverySeconds, ref binding.contactWindowSeconds);
             }
 
             using (new EditorGUI.DisabledScope(fxController == null || installed.Length == 0))
@@ -6072,42 +6128,12 @@ namespace StoriesOfYggdrasil.OSC
                 .OrderBy(binding => binding.id)
                 .ToList();
 
-            foreach (var binding in visible)
+            foreach (var binding in DrawPresentationSelection(kind, visible, x => x.id, x => x.name))
             {
-                EditorGUILayout.BeginVertical(EditorStyles.helpBox);
-                EditorGUILayout.BeginHorizontal();
-                EditorGUI.BeginChangeCheck();
-                binding.enabled = EditorGUILayout.Toggle(binding.enabled, GUILayout.Width(20f));
-                EditorGUILayout.LabelField(binding.id + " — " + binding.name, GUILayout.Width(AccessibilityScale > 1f ? 300f : 235f));
                 string source;
                 var resolved = ResolveActionPresentationClip(kind, binding, out source);
-                EditorGUILayout.LabelField(source, EditorStyles.miniLabel);
-                if (EditorGUI.EndChangeCheck()) SaveAnimationProfile();
-                EditorGUILayout.EndHorizontal();
-
-                var custom = LoadClipFromPath(binding.clipPath);
-                if (IsLegacyGeneratedEmptyPresentation(binding.clipPath))
-                    custom = null;
-                var nextCustom = (AnimationClip)EditorGUILayout.ObjectField("Per-action Override", custom, typeof(AnimationClip), false);
-                if (nextCustom != custom)
-                {
-                    binding.clipPath = ClipPath(nextCustom);
-                    SaveAnimationProfile();
-                }
-                if (custom == null && resolved != null)
-                    EditorGUILayout.LabelField("Resolved presentation: " + AssetDatabase.GetAssetPath(resolved), EditorStyles.miniLabel);
-                else if (custom == null)
-                    EditorGUILayout.LabelField("Resolved presentation: generated automatic timer (no manual animation required)", EditorStyles.miniLabel);
-
-                var oldRecovery = binding.recoverySeconds;
-                var oldWindow = binding.contactWindowSeconds;
-                EditorGUILayout.BeginHorizontal();
-                binding.recoverySeconds = Mathf.Max(0.1f, EditorGUILayout.FloatField("Recovery", binding.recoverySeconds));
-                binding.contactWindowSeconds = Mathf.Max(0.05f, EditorGUILayout.FloatField("Contact Window", binding.contactWindowSeconds));
-                EditorGUILayout.EndHorizontal();
-                if (!Mathf.Approximately(oldRecovery, binding.recoverySeconds) || !Mathf.Approximately(oldWindow, binding.contactWindowSeconds))
-                    SaveAnimationProfile();
-                EditorGUILayout.EndVertical();
+                DrawPresentationFields(binding.id, binding.name, source, resolved, "Per-action Override",
+                    ref binding.enabled, ref binding.clipPath, ref binding.recoverySeconds, ref binding.contactWindowSeconds);
             }
 
             using (new EditorGUI.DisabledScope(fxController == null || installed.Length == 0))
@@ -9473,16 +9499,11 @@ namespace StoriesOfYggdrasil.OSC
 
         private bool DrawDeliverySelector(string actionLabel)
         {
-            EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField("Delivery", GUILayout.Width(70f));
             EditorGUI.BeginChangeCheck();
-            deliveryMode = (DeliveryMode)GUILayout.Toolbar(
-                (int)deliveryMode,
-                new[] { "Contact", "Raycast" },
-                GUILayout.Height(largeControls ? 34f : 24f));
+            deliveryMode = (DeliveryMode)EditorGUILayout.Popup("Delivery", (int)deliveryMode,
+                new[] { "Contact", "Raycast" });
             if (EditorGUI.EndChangeCheck())
                 SaveEditorPreferences();
-            EditorGUILayout.EndHorizontal();
 
             if (deliveryMode == DeliveryMode.Raycast)
             {
@@ -9628,10 +9649,8 @@ namespace StoriesOfYggdrasil.OSC
 
         private void DrawOutgoingContacts()
         {
-            outgoingKind = (OutgoingContactKind)GUILayout.Toolbar((int)outgoingKind, new[]
-            {
-                "Attack", "Spell", "Technick", "Item", "Block", "Debuff"
-            }, GUILayout.Height(largeControls ? 36f : 26f));
+            outgoingKind = (OutgoingContactKind)DrawWorkspaceSection("Action type", (int)outgoingKind,
+                new[] { "Attack", "Magick", "Technick", "Item", "Block / Parry", "Debuff" });
             EditorGUILayout.Space(4f);
 
             switch (outgoingKind)
@@ -10400,6 +10419,7 @@ namespace StoriesOfYggdrasil.OSC
                 "The selected delivery mode determines the avatar contact or raycast setup. " +
                 "Damage, healing, status effects, and eligibility are resolved by Sam.py.",
                 MessageType.Info);
+            DrawOpenActionPresentation(ActionAnimationKind.Spell, selected.Id);
             var isRaycast = DrawDeliverySelector(selected.Name);
             if (!isRaycast)
             {
@@ -10449,6 +10469,7 @@ namespace StoriesOfYggdrasil.OSC
             var selected = rows[technickSelectionIndex];
 
             EditorGUILayout.LabelField("ID " + selected.Id + " • Gate: SoY_TechnickType", EditorStyles.miniLabel);
+            DrawOpenActionPresentation(ActionAnimationKind.Technick, selected.Id);
             var isRaycast = DrawDeliverySelector(selected.Name);
             if (!isRaycast)
             {
@@ -10501,6 +10522,7 @@ namespace StoriesOfYggdrasil.OSC
             var selected = rows[itemSelectionIndex];
 
             EditorGUILayout.LabelField("ID " + selected.Id + " • Gate: SoY_ItemType", EditorStyles.miniLabel);
+            DrawOpenActionPresentation(ActionAnimationKind.Item, selected.Id);
             var isRaycast = DrawDeliverySelector(selected.Name);
             if (!isRaycast)
             {
@@ -10589,6 +10611,8 @@ namespace StoriesOfYggdrasil.OSC
             EndCard();
         }
 
+        private bool showIncomingMapping;
+
         private void DrawIncomingReceivers()
         {
             DrawHelpfulReceiverAuthoring();
@@ -10615,7 +10639,7 @@ namespace StoriesOfYggdrasil.OSC
             if (incomingHits)
             {
                 EditorGUILayout.HelpBox(
-                    "External compatibility is enabled on the same body receiver: 'Sword' and 'Weapon' register as Average; VRChat's default 'Hands' tag registers as Weak. " +
+                    "External compatibility uses isolated local receivers: 'Sword' and 'Weapon' register as external Average; VRChat's default 'Hands' tag registers as external Weak. " +
                     "Because outside systems do not provide SoY caster alignment, these aliases are treated as hostile/unknown and still pass through the normal Desktop → Sam.py DM Gate.",
                     MessageType.Info);
             }
@@ -10652,9 +10676,13 @@ namespace StoriesOfYggdrasil.OSC
                 "Preview Incoming Receiver Volume");
             EndCard();
 
+            showIncomingMapping = EditorGUILayout.Foldout(showIncomingMapping, "Exact Incoming Mapping (reference)", true);
+            if (!showIncomingMapping) return;
             BeginCard("Exact Incoming Mapping");
-            DrawTagRow(TagWeak + " / " + TagExternalHands, "SoY_HitWeak", "Canonical Weak plus default VRChat Hands compatibility");
-            DrawTagRow(TagAverage + " / " + TagExternalSword + " / " + TagExternalWeapon, "SoY_HitAverage", "Canonical Average plus outside sword/weapon compatibility");
+            DrawTagRow(TagWeak, "SoY_HitWeak", "Canonical Weak");
+            DrawTagRow(TagAverage, "SoY_HitAverage", "Canonical Average");
+            DrawTagRow(TagExternalHands, "SoY_ExternalHitWeak", "External-only Weak");
+            DrawTagRow(TagExternalSword + " / " + TagExternalWeapon, "SoY_ExternalHitAverage", "External-only Average");
             DrawTagRow(TagStrong, "SoY_HitStrong", "Exact canonical Strong collision tag");
             DrawTagRow(TagCritical, "SoY_HitCritical", "Exact canonical Critical tag; Critical remains unblockable");
             DrawTagRow(string.Join(" / ", CompatibleBlockContactTags), TagHitBlocked + " + SoY_HitBlocked", "Accepted by active block surfaces as compatible block/parry sender tags");
@@ -10671,10 +10699,32 @@ namespace StoriesOfYggdrasil.OSC
             EndCard();
         }
 
+        private AnimationPage lastActionAnimationPage = AnimationPage.Spells;
+
         private void DrawAnimatorSetup()
         {
-            animationPage = (AnimationPage)DrawWorkspaceSection("FX section", (int)animationPage,
-                new[] { "Resource FX", "Magick Automation", "Technick Automation", "Item Automation", "Evasion Animations", "FX Layers & Movement" });
+            // Keep legacy enum destinations intact; group all three action types in one workspace.
+            var section = animationPage == AnimationPage.Resources ? 0 :
+                animationPage == AnimationPage.Evasion ? 2 : animationPage == AnimationPage.Setup ? 3 : 1;
+            var next = DrawWorkspaceSection("FX section", section,
+                new[] { "Resource FX", "Action Automation", "Evasion Animations", "FX Layers & Movement" });
+            if (next != section)
+            {
+                switch (next)
+                {
+                    case 0: animationPage = AnimationPage.Resources; break;
+                    case 1: animationPage = lastActionAnimationPage; break;
+                    case 2: animationPage = AnimationPage.Evasion; break;
+                    case 3: animationPage = AnimationPage.Setup; break;
+                }
+            }
+            if (animationPage == AnimationPage.Spells || animationPage == AnimationPage.Technicks || animationPage == AnimationPage.Items)
+            {
+                var kind = animationPage == AnimationPage.Spells ? 0 : animationPage == AnimationPage.Technicks ? 1 : 2;
+                kind = DrawWorkspaceSection("Action type", kind, new[] { "Magick", "Technick", "Item" });
+                animationPage = kind == 0 ? AnimationPage.Spells : kind == 1 ? AnimationPage.Technicks : AnimationPage.Items;
+                lastActionAnimationPage = animationPage;
+            }
             switch (animationPage)
             {
                 case AnimationPage.Resources:

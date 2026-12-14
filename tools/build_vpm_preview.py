@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import urlparse
 
 PACKAGE = "com.storiesofyggdrasil.osc"
-VERSION = "0.5.12-qol.1"
+VERSION = "0.5.12-qol.2"
 SCRIPT = "StoriesOfYggdrasilOSCContactSystem.cs"
 ASSET = Path("Assets/Stories Of Yggdrasil/Editor") / SCRIPT
 REPO = "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
@@ -29,14 +29,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--author-email", required=True)
-    parser.add_argument("--download-url", default=f"{REPO}/releases/download/v0.5.12-QoL.1/{ZIP}")
+    parser.add_argument("--download-url", default=f"{REPO}/releases/download/v0.5.12-QoL.2/{ZIP}")
     parser.add_argument("--listing-url", help="Only supply when preparing a candidate remote listing; no hosting is performed.")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     src = (root / SCRIPT).read_bytes()
     if src != (root / ASSET).read_bytes():
         raise SystemExit("Source copies differ")
-    if b"QoL / VCC Preview 1" not in src or b"CanUseStandaloneUpdater" not in src:
+    if b"QoL / VCC Preview 2" not in src or b"CanUseStandaloneUpdater" not in src:
         raise SystemExit("Wrong source baseline")
     if "@" not in args.author_email:
         raise SystemExit("Supply the approved public package contact email")
