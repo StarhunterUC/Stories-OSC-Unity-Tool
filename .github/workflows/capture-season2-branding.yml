@@ -1,0 +1,29 @@
+name: Capture Season II website branding
+on:
+  push:
+    branches: [feature/tb19-qol-vcc-preview]
+    paths: ['.github/workflows/capture-season2-branding.yml','tools/capture_season2_branding.py']
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install Pillow
+      - run: python tools/capture_season2_branding.py --output "$RUNNER_TEMP/branding"
+      - name: Store captured public artwork in a separate branch
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/brand-repo"
+          git worktree add --detach "$dest" HEAD
+          git -C "$dest" switch --orphan season2-branding-source
+          cp "$RUNNER_TEMP/branding/"* "$dest/"
+          git -C "$dest" config user.name "github-actions[bot]"
+          git -C "$dest" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$dest" add -- manifest.json brand-*.b64
+          git -C "$dest" commit -m "Capture public Season II website branding"
+          git -C "$dest" push origin HEAD:refs/heads/season2-branding-source
