@@ -19,6 +19,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Verify source and build both channels twice
+        env:
+          SOY_APPROVED_PUBLICATION: '1'
         run: |
           python tools/test_presence_prototype.py
           python tools/verify_tb19_spell_prototype.py

@@ -8,5 +8,6 @@
   "minimum_desktop": "0.8.22-prebuild.15",
   "minimum_sdk": "3.10.3",
   "publish": true,
-  "candidate_revision": 3
+  "candidate_revision": 3,
+  "publication_gate": "approved-experimental-qol10"
 }

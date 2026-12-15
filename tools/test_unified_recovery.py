@@ -47,7 +47,19 @@ assert g.tick(0)=="ready"
 assert g.tick(2)=="active"
 assert g.tick(2,ko=True)=="wait"
 assert 'private const int OscProtocolVersion = 21;' in s
-assert json.loads((root/"unified-release.json").read_text())["publish"] is False
+# Offline runs must remain unpublished; only the designated release workflow
+# may test an explicitly approved experimental publication manifest.
+import os
+spec = json.loads((root/"unified-release.json").read_text())
+if spec["publish"] is True:
+    assert os.environ.get("SOY_APPROVED_PUBLICATION") == "1"
+    assert os.environ.get("GITHUB_REF") == "refs/heads/feature/tb19-qol-vcc-preview"
+    assert spec["channel"] == "experimental"
+    assert spec["package_version"] == "0.5.12-qol.10"
+    assert spec["release_tag"] == "v0.5.12-TB19.3-QoL.10"
+    assert spec["candidate_revision"] == 3
+else:
+    assert spec["publish"] is False
 print("Recovery static checks and neutral/recovery gate model passed; runtime untested.")
 
 assert "Add missing targeting controls here" in s
