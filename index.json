@@ -77,6 +77,24 @@
           "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.9.zip",
           "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
           "zipSHA256": "c337b32231cfc8029a66cb639bea05fd5de334d72af961d3b6893931a3d301d7"
+        },
+        "0.5.12-qol.10": {
+          "name": "com.storiesofyggdrasil.osc",
+          "displayName": "Stories of Yggdrasil OSC Tool",
+          "version": "0.5.12-qol.10",
+          "unity": "2022.3",
+          "description": "Avatar OSC authoring and repair tools. Experimental QoL preview.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "email": "19701472+StarhunterUC@users.noreply.github.com",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.10.zip",
+          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
+          "zipSHA256": "32b4f4ac9fdcb7bc2a9b13284a4b7877b12c26159541ccfc0200bade87f2e1f8"
         }
       }
     }
