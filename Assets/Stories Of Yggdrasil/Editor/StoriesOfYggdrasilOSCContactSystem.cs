@@ -11318,13 +11318,19 @@ namespace StoriesOfYggdrasil.OSC
                     throw new InvalidOperationException("No unambiguous damage geometry.");
                 var source = sources[0];
                 var root = ReadMember(source, "rootTransform", "RootTransform") as Transform ?? selected.transform;
-                // Deliberately conservative first prototype: only explicit ancestor roots.
-                // Self-rooted/constraint-driven sources require a later pose-preserving migration.
-                if (root == selected.transform || !selected.transform.IsChildOf(root) ||
-                    (root != avatarRoot.transform && !root.IsChildOf(avatarRoot.transform)))
-                    throw new InvalidOperationException("Requires independent ancestor geometry root; self-rooted sources need manual review.");
+                // A self-rooted host can be cloned as a sibling only if its local
+                // pose is static, and no constraints or other behaviours drive it.
+                var clonePose = root == selected.transform;
+                var anchor = clonePose ? selected.transform.parent : root;
+                if (anchor == null || !selected.transform.IsChildOf(anchor) ||
+                    (anchor != avatarRoot.transform && !anchor.IsChildOf(avatarRoot.transform)))
+                    throw new InvalidOperationException("Independent ancestor anchor required.");
+                if (clonePose && selected.GetComponents<Component>().Any(c => c == null ||
+                    (c != selected.transform && c.GetType() != st && c.GetType() != rt)))
+                    throw new InvalidOperationException("Self-rooted source has additional components or constraints.");
+                var sourcePath = AnimationUtility.CalculateTransformPath(selected.transform, avatarRoot.transform);
                 var ancestors = new HashSet<string>();
-                for (var p = root; p != null; p = p.parent)
+                for (var p = anchor; p != null; p = p.parent)
                 {
                     if (!p.gameObject.activeSelf) throw new InvalidOperationException("Disabled presence ancestor: " + p.name);
                     ancestors.Add(AnimationUtility.CalculateTransformPath(p, avatarRoot.transform));
@@ -11340,12 +11346,13 @@ namespace StoriesOfYggdrasil.OSC
                     if (!(controller is AnimatorController)) throw new InvalidOperationException("Unknown or override controller.");
                     foreach (var clip in controller.animationClips.Where(c => c != null).Distinct())
                         if (AnimationUtility.GetCurveBindings(clip).Concat(AnimationUtility.GetObjectReferenceCurveBindings(clip))
-                            .Any(b => b.type == typeof(GameObject) && ancestors.Contains(b.path)))
-                            throw new InvalidOperationException("Animated presence ancestor: " + clip.name);
+                            .Any(b => (b.type == typeof(GameObject) && ancestors.Contains(b.path)) ||
+                                (clonePose && b.path == sourcePath && b.type == typeof(Transform))))
+                            throw new InvalidOperationException("Animated presence ancestor or source pose: " + clip.name);
                 }
                 var parameter = "SoY_ContactPresence" + presenceZone;
                 var name = "[SoY Presence Prototype] " + (receiver ? "Receiver " + presenceZone : "Sender");
-                if (root.Cast<Transform>().Any(t => t.name == name)) throw new InvalidOperationException("Prototype host already exists.");
+                if (anchor.Cast<Transform>().Any(t => t.name == name)) throw new InvalidOperationException("Prototype host already exists.");
                 if (receiver && avatarRoot.GetComponentsInChildren(rt, true).Cast<Component>().Any(c => ReadStringMember(c, "parameter", "Parameter") == parameter))
                     throw new InvalidOperationException("Duplicate receiver writer.");
                 if (!receiver && avatarRoot.GetComponentsInChildren(st, true).Cast<Component>().Any(c => ReadCollisionTags(c).Contains(PresencePrototypeTag)))
@@ -11360,14 +11367,20 @@ namespace StoriesOfYggdrasil.OSC
                         (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>()).Any(p => p != null && p.name == parameter))
                         throw new InvalidOperationException("Parameter already exists; no overwrite.");
                 }
-                presenceReport = "Static preflight passed: " + root.name + ". Runtime continuity not verified.";
+                presenceReport = "Static preflight passed: " + anchor.name + ". Runtime continuity not verified.";
                 if (!install) return;
                 if (!EditorUtility.DisplayDialog("Experimental presence proxy", presenceReport + "\nUse only on a backed-up duplicate avatar.", "Create", "Cancel")) return;
                 if (receiver) BackupTB19Assets("presence_prototype");
                 Undo.IncrementCurrentGroup();
                 group = Undo.GetCurrentGroup();
                 Undo.SetCurrentGroupName("Create SoY presence prototype");
-                var host = CreateContactChild(root.gameObject, name, true);
+                var host = CreateContactChild(anchor.gameObject, name, true);
+                if (clonePose)
+                {
+                    host.transform.localPosition = selected.transform.localPosition;
+                    host.transform.localRotation = selected.transform.localRotation;
+                    host.transform.localScale = selected.transform.localScale;
+                }
                 var proxy = Undo.AddComponent(host, receiver ? rt : st);
                 if (proxy == null) throw new InvalidOperationException("Contact creation failed.");
                 Undo.RecordObject(proxy, "Configure presence proxy");
@@ -11377,10 +11390,12 @@ namespace StoriesOfYggdrasil.OSC
                     var a = FindMember(source.GetType(), names);
                     var b = FindMember(proxy.GetType(), names);
                     if (a == null && b == null && names[0] == "size" && ReadStringMember(source, "shapeType", "ShapeType") != "Box") continue;
-                    if (a == null || b == null || !WriteMember(proxy, ReadMember(source, names), names))
-                        throw new InvalidOperationException("Geometry copy failed: " + names[0]);
+                    if (a == null || b == null || !WriteMember(proxy, ReadMember(source, names), names) ||
+                        !Equals(ReadMember(source, names), ReadMember(proxy, names)))
+                        throw new InvalidOperationException("Geometry copy/read-back failed: " + names[0]);
                 }
-                SetTransformMember(proxy, root, "rootTransform", "RootTransform");
+                var proxyRoot = clonePose ? host.transform : root;
+                SetTransformMember(proxy, proxyRoot, "rootTransform", "RootTransform");
                 SetCollisionTags(proxy, new[] {PresencePrototypeTag});
                 SetBoolMember(proxy, receiver, "localOnly", "LocalOnly");
                 if (receiver)
@@ -11392,7 +11407,10 @@ namespace StoriesOfYggdrasil.OSC
                     SetFloatMember(proxy, 0f, "minVelocity", "MinVelocity");
                 }
                 FinishContact(proxy);
-                if (!Tb19GeometryEqual(source, proxy) || !ReadCollisionTags(proxy).SequenceEqual(new[] {PresencePrototypeTag}) ||
+                if (!Equals(ReadMember(proxy, "rootTransform", "RootTransform"), proxyRoot) ||
+                    Tb19GeometryFields().Where(n => n[0] != "rootTransform").Any(n =>
+                        !Equals(ReadMember(source, n), ReadMember(proxy, n))) ||
+                    !ReadCollisionTags(proxy).SequenceEqual(new[] {PresencePrototypeTag}) ||
                     !Equals(ReadMember(proxy, "localOnly", "LocalOnly"), receiver))
                     throw new InvalidOperationException("Presence geometry or tag read-back failed.");
                 if (receiver)
