@@ -11254,6 +11254,7 @@ namespace StoriesOfYggdrasil.OSC
             {
                 DrawHealthSafetyCard();
                 DrawAnimationBindingAudit();
+                DrawPresencePrototype();
 
                 EditorGUILayout.BeginHorizontal();
                 using (new EditorGUI.DisabledScope(fxController == null || avatarRoot == null))
@@ -11274,6 +11275,156 @@ namespace StoriesOfYggdrasil.OSC
 
         // TB19: Author this layer only from an explicit user action. It must
         // never run as part of contact/FX repair, avatar scan, or auto menus.
+
+        // Explicit experimental authoring. Never called by automatic repair.
+        private const string PresencePrototypeTag = "SoY Contact Presence";
+        private int presenceZone;
+        private string presenceReport = "Select one managed damage Contact host.";
+        private void DrawPresencePrototype()
+        {
+            EditorGUILayout.HelpBox("Experimental presence proxies: duplicate avatar only. Not a damage authorization system.", MessageType.Warning);
+            presenceZone = Mathf.Clamp(EditorGUILayout.IntField("Presence receiver zone", presenceZone), 0, 31);
+            if (GUILayout.Button("Audit presence sender")) RunPresencePrototype(false, false);
+            if (GUILayout.Button("Audit presence receiver")) RunPresencePrototype(true, false);
+            if (GUILayout.Button("Create presence sender")) RunPresencePrototype(false, true);
+            if (GUILayout.Button("Create presence receiver")) RunPresencePrototype(true, true);
+            EditorGUILayout.HelpBox(presenceReport, MessageType.Info);
+        }
+        private void RunPresencePrototype(bool receiver, bool install)
+        {
+            int group = -1;
+            try
+            {
+                if (avatarRoot == null || avatarDescriptor == null || avatarDescriptor.gameObject != avatarRoot ||
+                    stagedPreview != null || EditorApplication.isPlayingOrWillChangePlaymode)
+                    throw new InvalidOperationException("Select a scene avatar outside Play Mode and close previews.");
+                var selected = Selection.activeGameObject;
+                if (selected == null || selected == avatarRoot || EditorUtility.IsPersistent(selected) ||
+                    !selected.transform.IsChildOf(avatarRoot.transform))
+                    throw new InvalidOperationException("Select a managed damage Contact host.");
+                var st = FindType(SenderTypeName);
+                var rt = FindType(ReceiverTypeName);
+                if (st == null || rt == null) throw new InvalidOperationException("Contact SDK unavailable.");
+                if (receiver ? selected.name != "Stories Incoming Damage Contacts" :
+                    !selected.name.StartsWith("[SoY Attack Ally] ", StringComparison.Ordinal) &&
+                    !selected.name.StartsWith("[SoY Attack Enemy] ", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Only canonical managed damage hosts are supported.");
+                var hits = new[] {"SoY_HitWeak", "SoY_HitAverage", "SoY_HitStrong", "SoY_HitCritical",
+                    ExternalHitWeakParameter, ExternalHitAverageParameter};
+                var sources = selected.GetComponents(receiver ? rt : st).Cast<Component>().Where(c =>
+                    receiver ? hits.Contains(ReadStringMember(c, "parameter", "Parameter")) :
+                    ReadCollisionTags(c).Any(t => t == TagWeak || t == TagAverage || t == TagStrong || t == TagCritical)).ToArray();
+                if (sources.Length == 0 || sources.Any(c => !Tb19GeometryEqual(sources[0], c)))
+                    throw new InvalidOperationException("No unambiguous damage geometry.");
+                var source = sources[0];
+                var root = ReadMember(source, "rootTransform", "RootTransform") as Transform ?? selected.transform;
+                // Deliberately conservative first prototype: only explicit ancestor roots.
+                // Self-rooted/constraint-driven sources require a later pose-preserving migration.
+                if (root == selected.transform || !selected.transform.IsChildOf(root) ||
+                    (root != avatarRoot.transform && !root.IsChildOf(avatarRoot.transform)))
+                    throw new InvalidOperationException("Requires independent ancestor geometry root; self-rooted sources need manual review.");
+                var ancestors = new HashSet<string>();
+                for (var p = root; p != null; p = p.parent)
+                {
+                    if (!p.gameObject.activeSelf) throw new InvalidOperationException("Disabled presence ancestor: " + p.name);
+                    ancestors.Add(AnimationUtility.CalculateTransformPath(p, avatarRoot.transform));
+                    if (p == avatarRoot.transform) break;
+                }
+                if (avatarRoot.GetComponentsInChildren<Animator>(true).Any(a => a.transform != avatarRoot.transform && a.runtimeAnimatorController != null))
+                    throw new InvalidOperationException("Nested Animator requires manual review.");
+                var controllers = avatarDescriptor.baseAnimationLayers.Concat(avatarDescriptor.specialAnimationLayers)
+                    .Select(l => l.animatorController).Where(c => c != null)
+                    .Concat(avatarRoot.GetComponentsInChildren<Animator>(true).Select(a => a.runtimeAnimatorController).Where(c => c != null)).Distinct();
+                foreach (var controller in controllers)
+                {
+                    if (!(controller is AnimatorController)) throw new InvalidOperationException("Unknown or override controller.");
+                    foreach (var clip in controller.animationClips.Where(c => c != null).Distinct())
+                        if (AnimationUtility.GetCurveBindings(clip).Concat(AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                            .Any(b => b.type == typeof(GameObject) && ancestors.Contains(b.path)))
+                            throw new InvalidOperationException("Animated presence ancestor: " + clip.name);
+                }
+                var parameter = "SoY_ContactPresence" + presenceZone;
+                var name = "[SoY Presence Prototype] " + (receiver ? "Receiver " + presenceZone : "Sender");
+                if (root.Cast<Transform>().Any(t => t.name == name)) throw new InvalidOperationException("Prototype host already exists.");
+                if (receiver && avatarRoot.GetComponentsInChildren(rt, true).Cast<Component>().Any(c => ReadStringMember(c, "parameter", "Parameter") == parameter))
+                    throw new InvalidOperationException("Duplicate receiver writer.");
+                if (!receiver && avatarRoot.GetComponentsInChildren(st, true).Cast<Component>().Any(c => ReadCollisionTags(c).Contains(PresencePrototypeTag)))
+                    throw new InvalidOperationException("One experimental sender per avatar; existing presence sender found.");
+                if (receiver)
+                {
+                    if (fxController == null || !IsSafeFxCopy(fxController) || GetFxControllerFromDescriptor(avatarDescriptor) != fxController ||
+                        expressionParameters == null || avatarDescriptor.expressionParameters != expressionParameters ||
+                        !AssetDatabase.GetAssetPath(expressionParameters).StartsWith("Assets/", StringComparison.Ordinal))
+                        throw new InvalidOperationException("Assigned safe FX copy and editable Expression Parameters required.");
+                    if (fxController.parameters.Any(p => p.name == parameter) ||
+                        (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>()).Any(p => p != null && p.name == parameter))
+                        throw new InvalidOperationException("Parameter already exists; no overwrite.");
+                }
+                presenceReport = "Static preflight passed: " + root.name + ". Runtime continuity not verified.";
+                if (!install) return;
+                if (!EditorUtility.DisplayDialog("Experimental presence proxy", presenceReport + "\nUse only on a backed-up duplicate avatar.", "Create", "Cancel")) return;
+                if (receiver) BackupTB19Assets("presence_prototype");
+                Undo.IncrementCurrentGroup();
+                group = Undo.GetCurrentGroup();
+                Undo.SetCurrentGroupName("Create SoY presence prototype");
+                var host = CreateContactChild(root.gameObject, name, true);
+                var proxy = Undo.AddComponent(host, receiver ? rt : st);
+                if (proxy == null) throw new InvalidOperationException("Contact creation failed.");
+                Undo.RecordObject(proxy, "Configure presence proxy");
+                foreach (var names in Tb19GeometryFields())
+                {
+                    if (names[0] == "rootTransform") continue;
+                    var a = FindMember(source.GetType(), names);
+                    var b = FindMember(proxy.GetType(), names);
+                    if (a == null && b == null && names[0] == "size" && ReadStringMember(source, "shapeType", "ShapeType") != "Box") continue;
+                    if (a == null || b == null || !WriteMember(proxy, ReadMember(source, names), names))
+                        throw new InvalidOperationException("Geometry copy failed: " + names[0]);
+                }
+                SetTransformMember(proxy, root, "rootTransform", "RootTransform");
+                SetCollisionTags(proxy, new[] {PresencePrototypeTag});
+                SetBoolMember(proxy, receiver, "localOnly", "LocalOnly");
+                if (receiver)
+                {
+                    SetStringMember(proxy, parameter, "parameter", "Parameter");
+                    SetEnumMember(proxy, "Constant", "receiverType", "ReceiverType");
+                    SetBoolMember(proxy, false, "allowSelf", "AllowSelf");
+                    SetBoolMember(proxy, true, "allowOthers", "AllowOthers");
+                    SetFloatMember(proxy, 0f, "minVelocity", "MinVelocity");
+                }
+                FinishContact(proxy);
+                if (!Tb19GeometryEqual(source, proxy) || !ReadCollisionTags(proxy).SequenceEqual(new[] {PresencePrototypeTag}) ||
+                    !Equals(ReadMember(proxy, "localOnly", "LocalOnly"), receiver))
+                    throw new InvalidOperationException("Presence geometry or tag read-back failed.");
+                if (receiver)
+                {
+                    if (ReadStringMember(proxy, "receiverType", "ReceiverType") != "Constant" ||
+                        ReadStringMember(proxy, "parameter", "Parameter") != parameter ||
+                        !Equals(ReadMember(proxy, "allowSelf", "AllowSelf"), false) ||
+                        !Equals(ReadMember(proxy, "allowOthers", "AllowOthers"), true))
+                        throw new InvalidOperationException("Receiver read-back failed.");
+                    Undo.RecordObject(fxController, "Add witness parameter");
+                    Undo.RecordObject(expressionParameters, "Add witness parameter");
+                    fxController.AddParameter(new AnimatorControllerParameter {name = parameter, type = AnimatorControllerParameterType.Bool});
+                    var list = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>()).ToList();
+                    list.Add(new VRCExpressionParameters.Parameter {name = parameter, valueType = VRCExpressionParameters.ValueType.Bool,
+                        defaultValue = 0f, saved = false, networkSynced = false});
+                    expressionParameters.parameters = list.ToArray();
+                    ValidateTB19Parameter(parameter, false);
+                    EditorUtility.SetDirty(fxController);
+                    EditorUtility.SetDirty(expressionParameters);
+                }
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(group);
+                presenceReport = "Prototype created. Undo removes the operation. No runtime capability advertised.";
+            }
+            catch (Exception e)
+            {
+                if (group >= 0) Undo.RevertAllDownToGroup(group);
+                presenceReport = "HOLD: " + e.Message;
+                Log(presenceReport);
+            }
+        }
+
         private static Type FindLocomotionControlBehaviour()
         {
             foreach (var fullName in LocomotionControlTypeNames)
