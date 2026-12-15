@@ -24,3 +24,6 @@ Use duplicate avatar project, Unity 2022.3.22f1, record actual SDK (3.10.5/3.10.
 
 ## Known restrictions
 Aggregate presence is not per-attacker physical proof. Remote sender deactivation can masquerade as separation. Out-of-order hit before presence fails closed. NPC replacement may reset actor-local server timer. No automatic migration, no default enablement, no claim of runtime pass. Canonical encounter eight-second cooldown unchanged. Publication remains false.
+
+## Acceptance report
+User marked all 15 acceptance checklist items complete, including publication approval, in the project conversation. This is user-reported acceptance, not independent runtime or durable transaction evidence. Revision 3 offline build run 49434123480 passed. Publication is for the Unity experimental package only; Desktop and server prototypes are not deployed by this workflow.

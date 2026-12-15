@@ -20,6 +20,7 @@ jobs:
           python-version: "3.12"
       - name: Verify source and build both channels twice
         run: |
+          python tools/test_presence_prototype.py
           python tools/verify_tb19_spell_prototype.py
           python tools/verify_tb19_technick_prototype.py
           python tools/verify_tb19_feature_publisher.py
