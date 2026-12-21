@@ -1,100 +1,116 @@
 {
-  "name": "Stories of Yggdrasil Packages",
-  "id": "com.storiesofyggdrasil.osc.repo",
-  "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/index.json",
+  "name": "Stories of Yggdrasil - VCC Discovery Diagnostic",
+  "id": "com.storiesofyggdrasil.osc.discoverydiagnostic.repo",
+  "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-discovery-diagnostic/index.json",
   "author": "Stories of Yggdrasil",
   "packages": {
-    "com.storiesofyggdrasil.osc": {
+    "com.storiesofyggdrasil.osc.discoverydiagnostic.a-stable-free": {
       "versions": {
-        "0.5.12-qol.6": {
-          "name": "com.storiesofyggdrasil.osc",
-          "displayName": "Stories of Yggdrasil OSC Tool",
-          "version": "0.5.12-qol.6",
+        "0.5.12": {
+          "name": "com.storiesofyggdrasil.osc.discoverydiagnostic.a-stable-free",
+          "displayName": "SoY Diagnostic A - Stable / No SDK Dependency",
+          "version": "0.5.12",
           "unity": "2022.3",
-          "description": "Avatar OSC authoring and repair tools. Experimental QoL preview.",
+          "description": "No-code package used solely to test VCC visibility. Do not install into production projects.",
           "author": {
             "name": "Stories of Yggdrasil",
-            "email": "19701472+StarhunterUC@users.noreply.github.com",
             "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
           },
-          "vpmDependencies": {
-            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
-          },
-          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.6.zip",
-          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
-          "zipSHA256": "afb130140b6f5422bff93fddff08113a0e9ea782081048bd346bd55f76796c3c"
-        },
-        "0.5.12-qol.7": {
-          "name": "com.storiesofyggdrasil.osc",
-          "displayName": "Stories of Yggdrasil OSC Tool",
-          "version": "0.5.12-qol.7",
-          "unity": "2022.3",
-          "description": "Avatar OSC authoring and repair tools. Experimental QoL preview.",
-          "author": {
-            "name": "Stories of Yggdrasil",
-            "email": "19701472+StarhunterUC@users.noreply.github.com",
-            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
-          },
-          "vpmDependencies": {
-            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
-          },
-          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.7.zip",
-          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
-          "zipSHA256": "d39a26e6e79d2579370928bd897b8eec944e80fb9a7df1911cee2e56af6d745e"
-        },
-        "0.5.12-qol.8": {
-          "name": "com.storiesofyggdrasil.osc",
-          "displayName": "Stories of Yggdrasil OSC Tool",
-          "version": "0.5.12-qol.8",
-          "unity": "2022.3",
-          "description": "Avatar OSC authoring and repair tools. Experimental QoL preview.",
-          "author": {
-            "name": "Stories of Yggdrasil",
-            "email": "19701472+StarhunterUC@users.noreply.github.com",
-            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
-          },
-          "vpmDependencies": {
-            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
-          },
-          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.8.zip",
-          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
-          "zipSHA256": "4fb68330e784dfbbd7b1af9c5b568b73304065e9f9a44eadfcfa5fbe8c4c7f34"
-        },
-        "0.5.12-qol.9": {
-          "name": "com.storiesofyggdrasil.osc",
-          "displayName": "Stories of Yggdrasil OSC Tool",
-          "version": "0.5.12-qol.9",
-          "unity": "2022.3",
-          "description": "Avatar OSC authoring and repair tools. Experimental QoL preview.",
-          "author": {
-            "name": "Stories of Yggdrasil",
-            "email": "19701472+StarhunterUC@users.noreply.github.com",
-            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
-          },
-          "vpmDependencies": {
-            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
-          },
-          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.9.zip",
-          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
-          "zipSHA256": "c337b32231cfc8029a66cb639bea05fd5de334d72af961d3b6893931a3d301d7"
-        },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-discovery-diagnostic/packages/com.storiesofyggdrasil.osc.discoverydiagnostic.a-stable-free-0.5.12.zip",
+          "zipSHA256": "49c6362c488e83b9fe412a53c63e4375df738385ac754036b7dbb18d515ffff2"
+        }
+      }
+    },
+    "com.storiesofyggdrasil.osc.discoverydiagnostic.b-preview-free": {
+      "versions": {
         "0.5.12-qol.10": {
-          "name": "com.storiesofyggdrasil.osc",
-          "displayName": "Stories of Yggdrasil OSC Tool",
+          "name": "com.storiesofyggdrasil.osc.discoverydiagnostic.b-preview-free",
+          "displayName": "SoY Diagnostic B - Prerelease / No SDK Dependency",
           "version": "0.5.12-qol.10",
           "unity": "2022.3",
-          "description": "Avatar OSC authoring and repair tools. Experimental QoL preview.",
+          "description": "No-code package used solely to test VCC visibility. Do not install into production projects.",
           "author": {
             "name": "Stories of Yggdrasil",
-            "email": "19701472+StarhunterUC@users.noreply.github.com",
             "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
           },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-discovery-diagnostic/packages/com.storiesofyggdrasil.osc.discoverydiagnostic.b-preview-free-0.5.12-qol.10.zip",
+          "zipSHA256": "76899e835e96238d1d8fda4d350df753406d44668845ba7aeb42b3b4a963cc37"
+        }
+      }
+    },
+    "com.storiesofyggdrasil.osc.discoverydiagnostic.c-stable-avatar": {
+      "versions": {
+        "0.5.12": {
+          "name": "com.storiesofyggdrasil.osc.discoverydiagnostic.c-stable-avatar",
+          "displayName": "SoY Diagnostic C - Stable / Avatar SDK Range",
+          "version": "0.5.12",
+          "unity": "2022.3",
+          "description": "No-code package used solely to test VCC visibility. Do not install into production projects.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-discovery-diagnostic/packages/com.storiesofyggdrasil.osc.discoverydiagnostic.c-stable-avatar-0.5.12.zip",
           "vpmDependencies": {
             "com.vrchat.avatars": ">=3.10.3 <4.0.0"
           },
-          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.10.zip",
-          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
-          "zipSHA256": "32b4f4ac9fdcb7bc2a9b13284a4b7877b12c26159541ccfc0200bade87f2e1f8"
+          "zipSHA256": "d66118ea12ccae21dfeb2b4decf9f6e6459c7a1688a579dada17bbcf7bfc37d3"
+        }
+      }
+    },
+    "com.storiesofyggdrasil.osc.discoverydiagnostic.d-preview-avatar": {
+      "versions": {
+        "0.5.12-qol.10": {
+          "name": "com.storiesofyggdrasil.osc.discoverydiagnostic.d-preview-avatar",
+          "displayName": "SoY Diagnostic D - Prerelease / Avatar SDK Range",
+          "version": "0.5.12-qol.10",
+          "unity": "2022.3",
+          "description": "No-code package used solely to test VCC visibility. Do not install into production projects.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-discovery-diagnostic/packages/com.storiesofyggdrasil.osc.discoverydiagnostic.d-preview-avatar-0.5.12-qol.10.zip",
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
+          },
+          "zipSHA256": "327752a11b69c27fe43a2c986ea462fc95afabf3df738e5a241f5f2aa596df48"
+        }
+      }
+    },
+    "com.storiesofyggdrasil.osc.discoverydiagnostic.e-mixed-avatar": {
+      "versions": {
+        "0.5.12": {
+          "name": "com.storiesofyggdrasil.osc.discoverydiagnostic.e-mixed-avatar",
+          "displayName": "SoY Diagnostic E - Mixed Versions / Avatar SDK Range",
+          "version": "0.5.12",
+          "unity": "2022.3",
+          "description": "No-code package used solely to test VCC visibility. Do not install into production projects.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-discovery-diagnostic/packages/com.storiesofyggdrasil.osc.discoverydiagnostic.e-mixed-avatar-0.5.12.zip",
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
+          },
+          "zipSHA256": "849bec75865b122616596d94db806e5a71a734339884eea65775addae90bbe10"
+        },
+        "0.5.12-qol.10": {
+          "name": "com.storiesofyggdrasil.osc.discoverydiagnostic.e-mixed-avatar",
+          "displayName": "SoY Diagnostic E - Mixed Versions / Avatar SDK Range",
+          "version": "0.5.12-qol.10",
+          "unity": "2022.3",
+          "description": "No-code package used solely to test VCC visibility. Do not install into production projects.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-discovery-diagnostic/packages/com.storiesofyggdrasil.osc.discoverydiagnostic.e-mixed-avatar-0.5.12-qol.10.zip",
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
+          },
+          "zipSHA256": "2c0e6dfeb810fdbe1465b78f5d675492a8627b8901ce79476bd632666f338afc"
         }
       }
     }
