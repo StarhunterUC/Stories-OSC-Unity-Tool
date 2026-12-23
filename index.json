@@ -95,6 +95,24 @@
           "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.10.zip",
           "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/releases",
           "zipSHA256": "32b4f4ac9fdcb7bc2a9b13284a4b7877b12c26159541ccfc0200bade87f2e1f8"
+        },
+        "0.5.12-qol.11": {
+          "name": "com.storiesofyggdrasil.osc",
+          "displayName": "Stories of Yggdrasil OSC Tool",
+          "version": "0.5.12-qol.11",
+          "unity": "2022.3",
+          "description": "Experimental TB19.4 NPC Contact preview; physical Unity/VRChat acceptance pending.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "email": "19701472+StarhunterUC@users.noreply.github.com",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.11.zip",
+          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/blob/vcc-packages/notes/0.5.12-qol.11.md",
+          "zipSHA256": "92d8c1f139e3d73ca7fbe8f7bbec1a0f3c7941966ef1b02c5d88532db0c10055"
         }
       }
     }
