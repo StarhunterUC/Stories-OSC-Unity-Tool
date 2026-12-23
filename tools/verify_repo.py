@@ -47,6 +47,12 @@ def main() -> int:
 
     version = json.loads(version_path.read_text(encoding='utf-8'))
     tag = version['tag']
+    npc_tags = {'v0.5.12-TB19.4-QoL.11', 'v0.5.12-TB19.4-QoL.12'}
+    npc_dev = tag in npc_tags
+    expected_build = 'TB19.4' if npc_dev else 'TB19.3'
+    expected_tag = tag if npc_dev else 'v0.5.12-TB19.3'
+    expected_desktop = '0.8.22-prebuild.16' if npc_dev else '0.8.22-prebuild.15'
+    extra = npc_tags if tag == 'v0.5.12-TB19.4-QoL.12' else ({tag} if npc_dev else set())
     source = root / version['canonical_source_asset']
     unity_source = root / version['unity_asset_path']
     contract = root / 'contracts' / f'UNITY_TOOL_CONTRACT_{tag}.json'
@@ -65,13 +71,13 @@ def main() -> int:
     text = source.read_text(encoding='utf-8-sig')
     checks = {
         'version': version.get('version') == '0.5.12',
-        'build_number': version.get('build_number') == 'TB19.3',
-        'tag': tag == 'v0.5.12-TB19.3',
+        'build_number': version.get('build_number') == expected_build,
+        'tag': tag == expected_tag,
         'protocol_metadata': version.get('osc_protocol_version') == 21,
-        'desktop_metadata': version.get('minimum_desktop_version') == '0.8.22-prebuild.15',
+        'desktop_metadata': version.get('minimum_desktop_version') == expected_desktop,
         'source_header_version': 'private const string Version = "0.5.12";' in text,
-        'source_header_build': 'private const string BuildNumber = "TB19.3";' in text,
-        'source_header_label': 'Extended Combat Authority' in text,
+        'source_header_build': f'private const string BuildNumber = "{expected_build}";' in text,
+        'source_header_label': ('Test Build 19.4 — NPC Contact Intent' if npc_dev else 'Extended Combat Authority') in text,
         'source_protocol': 'private const int OscProtocolVersion = 21;' in text,
         'canonical_and_unity_source_identical': source.read_bytes() == unity_source.read_bytes(),
 
@@ -122,7 +128,7 @@ def main() -> int:
 
         # TB17 automated action authoring.
         'automated_action_sync': 'SyncInstalledActionAnimationProfile' in text and 'RebuildAllAutomatedActionLayers' in text,
-        'optional_presentation': 'generated automatic timer (no manual animation required)' in text and 'AutoPresentation.anim' in text,
+        'optional_presentation': ('Resolved presentation: generated automatic timer' if npc_dev else 'generated automatic timer (no manual animation required)') in text and 'AutoPresentation.anim' in text,
         'spell_presentation_presets': all(x in text for x in ('spellSchoolPresentationClips','spellCategoryPresentationClips','defaultSpellPresentationClipPath')),
         'shared_action_presentation': all(x in text for x in ('defaultTechnickPresentationClipPath','defaultItemPresentationClipPath')),
         'managed_visual_holders': all(x in text for x in ('FX — Spell Visuals (Place Here)','FX — Technick Visuals (Place Here)','FX — Item Visuals (Place Here)')),
@@ -159,15 +165,20 @@ def main() -> int:
         'no_tracked_dist': len(git_tracked_paths(root, 'dist')) == 0 if (root / '.git').exists() else not (root / 'dist').exists(),
         'dist_ignored_in_git_clone': git_is_ignored(root, 'dist/') if (root / '.git').exists() else True,
         'no_tracked_python_cache': (len(git_tracked_paths(root, 'tools/__pycache__')) == 0 and len(git_tracked_paths(root, '**/__pycache__')) == 0) if (root / '.git').exists() else not any(x.name == '__pycache__' for x in root.rglob('__pycache__')),
-        'single_current_release_notes': {p.name for p in root.glob('RELEASE_NOTES_*.md')} == {'RELEASE_NOTES_v0.5.12-TB19.1.md', 'RELEASE_NOTES_v0.5.12-TB19.2.md', 'RELEASE_NOTES_v0.5.12-TB19.3.md'},
-        'single_current_raycast_guide': {p.name for p in root.glob('RAYCAST_GUIDE_*.md')} == {'RAYCAST_GUIDE_v0.5.12-TB19.1.md', 'RAYCAST_GUIDE_v0.5.12-TB19.2.md', 'RAYCAST_GUIDE_v0.5.12-TB19.3.md'},
-        'single_current_source_audit': {p.name for p in root.glob('SOURCE_AUDIT_*.json')} == {'SOURCE_AUDIT_v0.5.12-TB19.1.json', 'SOURCE_AUDIT_v0.5.12-TB19.2.json', 'SOURCE_AUDIT_v0.5.12-TB19.3.json'},
-        'single_current_test_plan': {p.name for p in root.glob('TEST_PLAN_*.md')} == {'TEST_PLAN_v0.5.12-TB19.1.md', 'TEST_PLAN_v0.5.12-TB19.2.md', 'TEST_PLAN_v0.5.12-TB19.3.md'},
-        'current_contract_only': {p.name for p in (root / 'contracts').glob('UNITY_TOOL_CONTRACT_*.json')} == {'UNITY_TOOL_CONTRACT_v0.5.12-TB19.1.json', 'UNITY_TOOL_CONTRACT_v0.5.12-TB19.2.json', 'UNITY_TOOL_CONTRACT_v0.5.12-TB19.3.json'},
+        'single_current_release_notes': {p.name for p in root.glob('RELEASE_NOTES_*.md')} == {'RELEASE_NOTES_v0.5.12-TB19.1.md', 'RELEASE_NOTES_v0.5.12-TB19.2.md', 'RELEASE_NOTES_v0.5.12-TB19.3.md'} | {f'RELEASE_NOTES_{t}.md' for t in extra},
+        'single_current_raycast_guide': {p.name for p in root.glob('RAYCAST_GUIDE_*.md')} == {'RAYCAST_GUIDE_v0.5.12-TB19.1.md', 'RAYCAST_GUIDE_v0.5.12-TB19.2.md', 'RAYCAST_GUIDE_v0.5.12-TB19.3.md'} | {f'RAYCAST_GUIDE_{t}.md' for t in extra},
+        'single_current_source_audit': {p.name for p in root.glob('SOURCE_AUDIT_*.json')} == {'SOURCE_AUDIT_v0.5.12-TB19.1.json', 'SOURCE_AUDIT_v0.5.12-TB19.2.json', 'SOURCE_AUDIT_v0.5.12-TB19.3.json'} | {f'SOURCE_AUDIT_{t}.json' for t in extra},
+        'single_current_test_plan': {p.name for p in root.glob('TEST_PLAN_*.md')} == {'TEST_PLAN_v0.5.12-TB19.1.md', 'TEST_PLAN_v0.5.12-TB19.2.md', 'TEST_PLAN_v0.5.12-TB19.3.md'} | {f'TEST_PLAN_{t}.md' for t in extra},
+        'current_contract_only': {p.name for p in (root / 'contracts').glob('UNITY_TOOL_CONTRACT_*.json')} == {'UNITY_TOOL_CONTRACT_v0.5.12-TB19.1.json', 'UNITY_TOOL_CONTRACT_v0.5.12-TB19.2.json', 'UNITY_TOOL_CONTRACT_v0.5.12-TB19.3.json'} | {f'UNITY_TOOL_CONTRACT_{t}.json' for t in extra},
         'no_legacy_root_osc_contracts': len(list(root.glob('OSC_CONTRACT_v*.json'))) == 0,
         'no_duplicate_root_registries': not any((root / name).exists() for name in ('SPELL_ID_REGISTRY_v1.json','SPELL_ID_REGISTRY_v2.json','TECHNICK_ID_REGISTRY_v1.json','ITEM_ID_REGISTRY_v1.json')),
     }
 
+    if npc_dev:
+        expected_dist = '0.5.12-qol.12' if tag.endswith('QoL.12') else '0.5.12-qol.11'
+        expected_status = 'experimental_preview' if tag.endswith('QoL.12') else 'artifact_only_development'
+        checks['npc_dev_metadata'] = (version.get('distribution_version') == expected_dist and version.get('distribution_status') == expected_status and version.get('prerelease') is True and f'private const string DistributionVersion = "{expected_dist}";' in text)
+        checks['npc_dev_transport'] = all(m in text for m in ('SoY_IsNPC', 'SoY NPC Hit ', 'SoY_NpcHit', 'NpcModeMenuReady()', 'MigrateNpcModeContacts()', 'NPC Combat Off', 'NPC Melee Only'))
     failed = [name for name, passed in checks.items() if not passed]
     if failed:
         raise SystemExit('Verification failed: ' + ', '.join(failed))
@@ -178,7 +189,7 @@ def main() -> int:
         raise SystemExit(f'Source SHA mismatch: expected {expected}, received {actual}')
 
     contract_data = json.loads(contract.read_text(encoding='utf-8'))
-    if contract_data.get('osc_protocol_version') != 21 or contract_data.get('build_number') != 'TB19.3':
+    if contract_data.get('osc_protocol_version') != 21 or contract_data.get('build_number') != expected_build:
         raise SystemExit('Verification failed: current Unity contract metadata mismatch')
 
     audit_data = json.loads(source_audit.read_text(encoding='utf-8'))

@@ -1,0 +1,1 @@
+Development candidate only. NPC Mode introduces isolated physical melee intent and four receiver parameters; local/default-off/safe migration semantics as documented in NPC_MODE_DEV_TEST.md. Requires companion Desktop prebuild.16 and Sam v2.2.4 with NPC Source R1.1. Independent source identity remains mandatory. No release or VCC listing is published.

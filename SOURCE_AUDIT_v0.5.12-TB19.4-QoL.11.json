@@ -1,0 +1,9 @@
+{
+  "version": "0.5.12",
+  "build": "TB19.4",
+  "tag": "v0.5.12-TB19.4-QoL.11",
+  "osc_protocol_version": 21,
+  "minimum_desktop_version": "0.8.22-prebuild.16",
+  "source_sha256": "ca76bed1c265a4477aeb184a2fdfcf72b6f8f6f9e9c777fc73368ef319ba26c0",
+  "validation": "static contract and artifact packaging only; Unity SDK compile and VRChat multiplayer retest required"
+}
