@@ -2,7 +2,7 @@ from pathlib import Path
 import json
 s=(Path(__file__).resolve().parents[1]/"StoriesOfYggdrasilOSCContactSystem.cs").read_text(encoding="utf-8")
 metadata=json.loads((Path(__file__).resolve().parents[1]/'version.json').read_text(encoding='utf-8'))
-build = 'TB19.4' if metadata.get('tag') == 'v0.5.12-TB19.4-QoL.11' else 'TB19.3'
+build = 'TB19.4' if metadata.get('tag') in {'v0.5.12-TB19.4-QoL.11','v0.5.12-TB19.4-QoL.12'} else 'TB19.3'
 checks={
   "version": f'private const string BuildNumber = "{build}";',
   "external_weak": 'private const string ExternalHitWeakParameter = "SoY_ExternalHitWeak";',

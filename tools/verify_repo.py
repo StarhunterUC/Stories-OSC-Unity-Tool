@@ -47,11 +47,12 @@ def main() -> int:
 
     version = json.loads(version_path.read_text(encoding='utf-8'))
     tag = version['tag']
-    npc_dev = tag == 'v0.5.12-TB19.4-QoL.11'
+    npc_tags = {'v0.5.12-TB19.4-QoL.11', 'v0.5.12-TB19.4-QoL.12'}
+    npc_dev = tag in npc_tags
     expected_build = 'TB19.4' if npc_dev else 'TB19.3'
-    expected_tag = 'v0.5.12-TB19.4-QoL.11' if npc_dev else 'v0.5.12-TB19.3'
+    expected_tag = tag if npc_dev else 'v0.5.12-TB19.3'
     expected_desktop = '0.8.22-prebuild.16' if npc_dev else '0.8.22-prebuild.15'
-    extra = {tag} if npc_dev else set()
+    extra = npc_tags if tag == 'v0.5.12-TB19.4-QoL.12' else ({tag} if npc_dev else set())
     source = root / version['canonical_source_asset']
     unity_source = root / version['unity_asset_path']
     contract = root / 'contracts' / f'UNITY_TOOL_CONTRACT_{tag}.json'
@@ -174,7 +175,9 @@ def main() -> int:
     }
 
     if npc_dev:
-        checks['npc_dev_metadata'] = (version.get('distribution_version') == '0.5.12-qol.11' and version.get('distribution_status') == 'artifact_only_development' and version.get('prerelease') is True and 'private const string DistributionVersion = "0.5.12-qol.11";' in text)
+        expected_dist = '0.5.12-qol.12' if tag.endswith('QoL.12') else '0.5.12-qol.11'
+        expected_status = 'experimental_preview' if tag.endswith('QoL.12') else 'artifact_only_development'
+        checks['npc_dev_metadata'] = (version.get('distribution_version') == expected_dist and version.get('distribution_status') == expected_status and version.get('prerelease') is True and f'private const string DistributionVersion = "{expected_dist}";' in text)
         checks['npc_dev_transport'] = all(m in text for m in ('SoY_IsNPC', 'SoY NPC Hit ', 'SoY_NpcHit', 'NpcModeMenuReady()', 'MigrateNpcModeContacts()', 'NPC Combat Off', 'NPC Melee Only'))
     failed = [name for name, passed in checks.items() if not passed]
     if failed:

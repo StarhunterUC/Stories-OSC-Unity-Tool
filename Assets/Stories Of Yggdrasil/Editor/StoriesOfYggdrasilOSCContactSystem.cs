@@ -32,8 +32,8 @@ namespace StoriesOfYggdrasil.OSC
     {
         private const string Version = "0.5.12";
         private const string BuildNumber = "TB19.4";
-        private const string DistributionVersion = "0.5.12-qol.11";
-        private const string DistributionReleaseTag = "v0.5.12-TB19.4-QoL.11";
+        private const string DistributionVersion = "0.5.12-qol.12";
+        private const string DistributionReleaseTag = "v0.5.12-TB19.4-QoL.12";
         private const string BuildLabel = "Test Build 19.4 — NPC Contact Intent";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
@@ -6586,6 +6586,8 @@ namespace StoriesOfYggdrasil.OSC
                 if (GUILayout.Button("INSTALL SYSTEM MENU HERE", GUILayout.Height(36f)))
                     InstallSystemMenuAtCurrentDestination();
                 if (GUILayout.Button("Add missing targeting controls here")) InstallTargetingControlsAtCurrentDestination();
+                if (GUILayout.Button("Add / Repair NPC Mode in existing Combat menus"))
+                    ReportNpcCombatMenuUpgrade(manualMenuTarget, true);
             }
 
             var target = (VRCExpressionsMenu)EditorGUILayout.ObjectField(
@@ -6838,6 +6840,153 @@ namespace StoriesOfYggdrasil.OSC
             }
         }
 
+        // Explicit, menu-only retrofit. A page is identified by canonical parameter
+        // references, not its name or path, so renamed Combat pages work too.
+        private enum NpcCombatMenuStatus { NotCombat, Missing, Already, Conflict, Full }
+
+        private static bool NpcMenuReferences(VRCExpressionsMenu.Control control, string parameter)
+        {
+            return control != null && ((control.parameter != null && control.parameter.name == parameter) ||
+                (control.subParameters != null && control.subParameters.Any(p => p != null && p.name == parameter)));
+        }
+
+        private static bool NpcMenuCanonicalToggle(VRCExpressionsMenu.Control control, string parameter)
+        {
+            return control != null && control.type == VRCExpressionsMenu.Control.ControlType.Toggle &&
+                control.parameter != null && control.parameter.name == parameter &&
+                Mathf.Approximately(control.value, 1f) &&
+                (control.subParameters == null || !control.subParameters.Any(p => p != null && p.name == parameter));
+        }
+
+        private static NpcCombatMenuStatus InspectNpcCombatMenu(VRCExpressionsMenu menu)
+        {
+            if (menu == null || menu.controls == null) return NpcCombatMenuStatus.NotCombat;
+            var rows = menu.controls;
+            var combat = rows.Where(c => NpcMenuReferences(c, "SoY_CombatEnabled")).ToArray();
+            var enemy = rows.Where(c => NpcMenuReferences(c, "SoY_IsEnemy")).ToArray();
+            if (combat.Length == 0 || enemy.Length == 0) return NpcCombatMenuStatus.NotCombat;
+            if (combat.Length != 1 || enemy.Length != 1 ||
+                !NpcMenuCanonicalToggle(combat[0], "SoY_CombatEnabled") ||
+                !NpcMenuCanonicalToggle(enemy[0], "SoY_IsEnemy")) return NpcCombatMenuStatus.Conflict;
+            var npc = rows.Where(c => NpcMenuReferences(c, NpcModeParameter)).ToArray();
+            if (npc.Length != 0)
+                return npc.Length == 1 && NpcMenuCanonicalToggle(npc[0], NpcModeParameter)
+                    ? NpcCombatMenuStatus.Already : NpcCombatMenuStatus.Conflict;
+            return rows.Count >= ManualMenuCapacity ? NpcCombatMenuStatus.Full : NpcCombatMenuStatus.Missing;
+        }
+
+        private string UpgradeLinkedNpcCombatMenus(VRCExpressionsMenu scope, bool confirm)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || stagedPreview != null ||
+                avatarDescriptor == null || expressionsMenu == null ||
+                avatarDescriptor.expressionsMenu != expressionsMenu)
+                return "Select the avatar and its descriptor-assigned Expression Menu in Edit Mode. No menus changed.";
+            ValidateTB19AssignedAssets();
+            if (!NpcModeMenuReady())
+                return "NPC Mode Contacts are not ready. Run Maintenance > Repair Center > Install / Repair NPC Mode Contacts first. No menus changed.";
+
+            var all = new List<VRCExpressionsMenu>();
+            CollectInstalledMenuPages(expressionsMenu, "Root", -1, all, new List<string>(),
+                new List<int>(), new HashSet<int>(), 0);
+            if (scope == null) scope = expressionsMenu;
+            if (!all.Contains(scope))
+                return "Select a page linked to the current avatar. No menus changed.";
+            var pages = new List<VRCExpressionsMenu>();
+            var routes = new List<string>();
+            CollectInstalledMenuPages(scope, scope.name, -1, pages, routes, new List<int>(),
+                new HashSet<int>(), 0);
+            var missing = new List<VRCExpressionsMenu>();
+            var notices = new List<string>();
+            var already = 0;
+            for (var i = 0; i < pages.Count; i++)
+            {
+                var page = pages[i];
+                var status = InspectNpcCombatMenu(page);
+                if (status == NpcCombatMenuStatus.NotCombat) continue;
+                if (status == NpcCombatMenuStatus.Already) { already++; continue; }
+                if (status == NpcCombatMenuStatus.Conflict || status == NpcCombatMenuStatus.Full)
+                {
+                    notices.Add(routes[i] + (status == NpcCombatMenuStatus.Full ? ": full (8 slots)" : ": conflicting controls"));
+                    continue;
+                }
+                var path = AssetDatabase.GetAssetPath(page);
+                if (string.IsNullOrEmpty(path) || !path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+                    AssetDatabase.LoadAssetAtPath<VRCExpressionsMenu>(path) != page ||
+                    !AssetDatabase.IsOpenForEdit(path))
+                {
+                    notices.Add(routes[i] + ": not an editable saved menu asset");
+                    continue;
+                }
+                missing.Add(page);
+            }
+            var summary = already + " already installed; " + notices.Count + " require review.";
+            if (notices.Count > 0) summary += "\n" + string.Join("\n", notices.ToArray());
+            if (missing.Count == 0)
+                return "No missing eligible Combat toggles. " + summary;
+            if (confirm && !EditorUtility.DisplayDialog("Add missing NPC Mode toggles?",
+                "Append NPC Mode to " + missing.Count + " linked Combat menu(s). Existing controls and order stay intact. " +
+                "Assets may be shared by multiple avatars; backups and Undo are created.\n" + summary, "Back up & add", "Cancel"))
+                return "Cancelled; no menus changed.";
+
+            var folder = CurrentAvatarGeneratedFolder("Backups/Menus");
+            EnsureAssetFolder(folder);
+            // Prepare every backup before the first menu write.
+            foreach (var page in missing)
+            {
+                var path = AssetDatabase.GetAssetPath(page);
+                var backup = AssetDatabase.GenerateUniqueAssetPath(folder + "/" + MakeSafeAssetName(page.name) +
+                    "_" + AssetDatabase.AssetPathToGUID(path) + "_npc_mode_backup.asset");
+                if (!AssetDatabase.CopyAsset(path, backup))
+                    return "Menu backup failed; no menus changed. Review " + path;
+                lastManualMenuBackupPath = backup;
+            }
+            Undo.IncrementCurrentGroup();
+            var group = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Add SoY NPC Mode toggles");
+            try
+            {
+                foreach (var page in missing)
+                {
+                    if (InspectNpcCombatMenu(page) != NpcCombatMenuStatus.Missing)
+                        throw new InvalidOperationException("Combat page changed before NPC Mode insertion.");
+                    Undo.RecordObject(page, "Add SoY NPC Mode");
+                    page.controls.Add(new VRCExpressionsMenu.Control
+                    {
+                        name = "<color=#E8BF78>NPC Mode</color>",
+                        type = VRCExpressionsMenu.Control.ControlType.Toggle,
+                        parameter = new VRCExpressionsMenu.Control.Parameter { name = NpcModeParameter },
+                        value = 1f
+                    });
+                    if (InspectNpcCombatMenu(page) != NpcCombatMenuStatus.Already ||
+                        page.controls.Count > ManualMenuCapacity)
+                        throw new InvalidOperationException("NPC Mode menu validation failed.");
+                    EditorUtility.SetDirty(page);
+                }
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(group);
+            }
+            catch (Exception error)
+            {
+                Undo.RevertAllDownToGroup(group);
+                foreach (var page in missing) EditorUtility.SetDirty(page);
+                AssetDatabase.SaveAssets();
+                LoadManualMenuDraft();
+                return "NPC Mode menu changes rolled back. " + error.Message;
+            }
+            LoadManualMenuDraft();
+            Repaint();
+            return "Added NPC Mode to " + missing.Count + " existing Combat menu(s); " + summary;
+        }
+
+        private void ReportNpcCombatMenuUpgrade(VRCExpressionsMenu scope, bool confirm)
+        {
+            string result;
+            try { result = UpgradeLinkedNpcCombatMenus(scope, confirm); }
+            catch (Exception error) { result = "NPC Mode menu repair requires review: " + error.Message; }
+            Log(result);
+            EditorUtility.DisplayDialog("NPC Mode — Combat menus", result, "OK");
+        }
+
         private void InstallSystemMenuAtCurrentDestination()
         {
             var parent = manualMenuTarget;
@@ -6847,6 +6996,12 @@ namespace StoriesOfYggdrasil.OSC
             {
                 EditorUtility.DisplayDialog("Select a saved menu",
                     "Choose an editable menu asset under Assets/ before installing.", "OK");
+                return;
+            }
+            // On an existing Combat page this is a retrofit, never a nested system install.
+            if (InspectNpcCombatMenu(parent) != NpcCombatMenuStatus.NotCombat)
+            {
+                ReportNpcCombatMenuUpgrade(parent, true);
                 return;
             }
             var parentControls = parent.controls ?? new List<VRCExpressionsMenu.Control>();
@@ -6869,6 +7024,11 @@ namespace StoriesOfYggdrasil.OSC
             }
             if (needed.Count == 0)
             {
+                if (NpcModeMenuReady())
+                {
+                    ReportNpcCombatMenuUpgrade(parent, true);
+                    return;
+                }
                 EditorUtility.DisplayDialog("Already installed",
                     "No missing system pages fit here. Select a different destination for Targeting or add its controls to an existing menu. No changes made.", "OK");
                 return;
@@ -6998,7 +7158,9 @@ namespace StoriesOfYggdrasil.OSC
                 EditorUtility.DisplayDialog("Installation interrupted",
                     "Review the Unity Undo history and the parent backup:\n" + backup,
                     "OK");
+                return;
             }
+            if (NpcModeMenuReady()) ReportNpcCombatMenuUpgrade(parent, true);
         }
 
         // Installed menu routes are resolved from the avatar's linked asset
@@ -10781,7 +10943,7 @@ namespace StoriesOfYggdrasil.OSC
         private void DrawTB19ManagedMigrationControls()
         {
             EditorGUILayout.HelpBox(tb19ManagedAuditSummary, MessageType.Info);
-            EditorGUILayout.HelpBox("NPC Mode: physical hits use isolated tags; spells, Technicks and Items are not NPC-routed yet. The mode never establishes NPC identity. Install on a duplicate avatar; rebuild the Combat menu explicitly.", MessageType.Info);
+            EditorGUILayout.HelpBox("NPC Mode: physical hits use isolated tags; spells, Technicks and Items are not NPC-routed yet. The mode never establishes NPC identity. Install on a duplicate avatar; eligible linked Combat menus are upgraded during migration. Use the menu editor for a menu-only repair.", MessageType.Info);
             if (GUILayout.Button("Install / Repair NPC Mode Contacts"))
             {
                 try { MigrateNpcModeContacts(); }
@@ -13478,7 +13640,7 @@ namespace StoriesOfYggdrasil.OSC
                 !c.name.StartsWith("[SoY Attack Enemy] ",StringComparison.Ordinal)))
                 throw new InvalidOperationException("Unaligned native attack senders remain. Repair alignment and inspect custom Contacts first.");
             if (!EditorUtility.DisplayDialog("NPC Mode — explicit migration",
-                "Add isolated NPC melee to " + allies.Length + " aligned attack groups and mirror managed physical hit receivers. NPC identity is still resolved by Desktop/Sam. Other NPC spells/items are not implemented. Existing menu assets are not replaced.", "Install / Repair", "Cancel")) return;
+                "Add isolated NPC melee to " + allies.Length + " aligned attack groups and mirror managed physical hit receivers. NPC identity is still resolved by Desktop/Sam. Other NPC spells/items are not implemented. Also append missing NPC Mode toggles to eligible linked Combat pages with backups and Undo; existing controls stay intact. Shared menu assets affect all avatars using them.", "Install / Repair", "Cancel")) return;
             BackupTB19Assets("npc_mode");
             Undo.IncrementCurrentGroup(); var group=Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Install NPC Mode Contacts");
@@ -13518,7 +13680,7 @@ namespace StoriesOfYggdrasil.OSC
                 if (!InspectAnimatorControllerIntegrity(fxController).IsValid) throw new InvalidOperationException("NPC alignment Animator integrity check failed.");
                 EditorUtility.SetDirty(fxController); EditorUtility.SetDirty(expressionParameters);
                 AssetDatabase.SaveAssets(); Undo.CollapseUndoOperations(group);
-                Log("NPC Mode melee migration complete. In the menu editor, rebuild Combat or explicitly add a toggle for " + NpcModeParameter + ".");
+                Log("NPC Mode melee migration complete. Checking existing linked Combat menus.");
             }
             catch
             {
@@ -13527,6 +13689,9 @@ namespace StoriesOfYggdrasil.OSC
                 AssetDatabase.SaveAssets();
                 throw;
             }
+            // Menu transaction is separate: a full, conflicting or read-only menu must
+            // not undo already-valid Contact and FX migration.
+            ReportNpcCombatMenuUpgrade(expressionsMenu, false);
         }
 
         private void CreateAttackSenders()

@@ -4,12 +4,12 @@
   "version": "0.5.12",
   "build_number": "TB19.4",
   "build_label": "Test Build 19.4 — NPC Contact Intent",
-  "tag": "v0.5.12-TB19.4-QoL.11",
+  "tag": "v0.5.12-TB19.4-QoL.12",
   "channel": "test",
   "prerelease": true,
   "canonical_source_asset": "StoriesOfYggdrasilOSCContactSystem.cs",
   "unity_asset_path": "Assets/Stories Of Yggdrasil/Editor/StoriesOfYggdrasilOSCContactSystem.cs",
-  "source_sha256": "ca76bed1c265a4477aeb184a2fdfcf72b6f8f6f9e9c777fc73368ef319ba26c0",
+  "source_sha256": "081402a9cbe67178be4b1c95bae1e4950d2dcdea4dde376e23a2ba36bc18590b",
   "minimum_vrchat_avatars_sdk": "3.10.3",
   "recommended_tested_sdk_line": "3.10.5-beta.1",
   "osc_protocol_version": 21,
@@ -19,7 +19,7 @@
     "technick_registry": "registries/TECHNICK_ID_REGISTRY_v1.json",
     "item_registry": "registries/ITEM_ID_REGISTRY_v1.json"
   },
-  "display_version": "Stories OSC Unity Tool v0.5.12 TB19.4 QoL.11 — dev test only",
-  "distribution_version": "0.5.12-qol.11",
-  "distribution_status": "artifact_only_development"
+  "display_version": "Stories OSC Unity Tool v0.5.12 TB19.4 QoL.12 — experimental NPC menu retrofit",
+  "distribution_version": "0.5.12-qol.12",
+  "distribution_status": "experimental_preview"
 }

@@ -5,7 +5,7 @@ s=(Path(__file__).resolve().parents[1] / 'StoriesOfYggdrasilOSCContactSystem.cs'
 def chunk(start,end):
     return s[s.index(start):s.index(end,s.index(start)+len(start))]
 assert 'BuildNumber = "TB19.4"' in s
-assert 'DistributionVersion = "0.5.12-qol.11"' in s
+assert 'DistributionVersion = "0.5.12-qol.12"' in s
 assert 'NpcModeParameter = "SoY_IsNPC"' in s
 assert 'return "SoY NPC Hit " + tier' in s and 'return "SoY_NpcHit" + tier' in s
 for tier in ('Weak','Average','Strong','Critical'):

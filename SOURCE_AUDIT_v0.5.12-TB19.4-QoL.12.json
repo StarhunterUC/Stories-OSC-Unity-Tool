@@ -1,0 +1,9 @@
+{
+  "version": "0.5.12",
+  "build": "TB19.4",
+  "tag": "v0.5.12-TB19.4-QoL.12",
+  "osc_protocol_version": 21,
+  "minimum_desktop_version": "0.8.22-prebuild.16",
+  "source_sha256": "081402a9cbe67178be4b1c95bae1e4950d2dcdea4dde376e23a2ba36bc18590b",
+  "validation": "Static contract, compiled C# menu transaction fixture and package archive validation; full Unity compile, VRChat runtime and physical NPC acceptance pending."
+}

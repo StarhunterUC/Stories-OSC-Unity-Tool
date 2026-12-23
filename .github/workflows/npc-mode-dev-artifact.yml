@@ -17,18 +17,23 @@ jobs:
           python tools/verify_repo.py --repo-root .
           python tools/verify_tb18_2_contact_routing.py
           python tools/verify_npc_candidate.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile and exercise actual menu retrofit against Unity API fixture
+        run: python tools/test_npc_menu_upgrade.py
       - name: Build local-only VPM package and verify archive
         run: |
           python tools/build_vpm_preview.py --output npc-dev --author-email 19701472+StarhunterUC@users.noreply.github.com
-          cp NPC_MODE_DEV_TEST.md npc-dev/
+          cp TEST_PLAN_v0.5.12-TB19.4-QoL.12.md npc-dev/
           cp version.json npc-dev/
-          (cd npc-dev && sha256sum -c com.storiesofyggdrasil.osc-0.5.12-qol.11.zip.sha256)
+          (cd npc-dev && sha256sum -c com.storiesofyggdrasil.osc-0.5.12-qol.12.zip.sha256)
       - uses: actions/upload-artifact@v4
         with:
-          name: SOY-Unity-NPC-TB19.4-QoL.11-DEV-ONLY
+          name: SOY-Unity-NPC-TB19.4-QoL.12-DEV-ONLY
           path: |
-            npc-dev/com.storiesofyggdrasil.osc-0.5.12-qol.11.zip
-            npc-dev/com.storiesofyggdrasil.osc-0.5.12-qol.11.zip.sha256
-            npc-dev/NPC_MODE_DEV_TEST.md
+            npc-dev/com.storiesofyggdrasil.osc-0.5.12-qol.12.zip
+            npc-dev/com.storiesofyggdrasil.osc-0.5.12-qol.12.zip.sha256
+            npc-dev/TEST_PLAN_v0.5.12-TB19.4-QoL.12.md
             npc-dev/version.json
           retention-days: 14
