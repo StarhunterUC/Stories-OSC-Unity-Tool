@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import urlparse
 
 PACKAGE = "com.storiesofyggdrasil.osc"
-VERSION = "0.5.12-qol.10"
+VERSION = "0.5.12-qol.11"
 SCRIPT = "StoriesOfYggdrasilOSCContactSystem.cs"
 ASSET = Path("Assets/Stories Of Yggdrasil/Editor") / SCRIPT
 REPO = "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
@@ -92,7 +92,7 @@ def main():
             else:
                 body = "AssemblyDefinitionImporter:\n  externalObjects: {}\n"
             p.with_name(p.name + ".meta").write_text("fileFormatVersion: 2\nguid: " + guid + "\n" + body, encoding="utf-8")
-        shutil.copy2(root / "VCC_QOL_PREVIEW.md", stage / "README.md")
+        shutil.copy2(root / "NPC_MODE_DEV_TEST.md", stage / "README.md")
         with zipfile.ZipFile(out / zip_name, "w", zipfile.ZIP_DEFLATED) as z:
             for p in sorted(stage.rglob("*")):
                 if p.is_file():

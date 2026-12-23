@@ -1,0 +1,34 @@
+name: NPC Mode Unity DEV artifact (no publish)
+on:
+  push:
+    branches: [feature/tb19-npc-contact-intent]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify candidate
+        run: |
+          python tools/verify_repo.py --repo-root .
+          python tools/verify_tb18_2_contact_routing.py
+          python tools/verify_npc_candidate.py
+      - name: Build local-only VPM package and verify archive
+        run: |
+          python tools/build_vpm_preview.py --output npc-dev --author-email 19701472+StarhunterUC@users.noreply.github.com
+          cp NPC_MODE_DEV_TEST.md npc-dev/
+          cp version.json npc-dev/
+          (cd npc-dev && sha256sum -c com.storiesofyggdrasil.osc-0.5.12-qol.11.zip.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOY-Unity-NPC-TB19.4-QoL.11-DEV-ONLY
+          path: |
+            npc-dev/com.storiesofyggdrasil.osc-0.5.12-qol.11.zip
+            npc-dev/com.storiesofyggdrasil.osc-0.5.12-qol.11.zip.sha256
+            npc-dev/NPC_MODE_DEV_TEST.md
+            npc-dev/version.json
+          retention-days: 14
