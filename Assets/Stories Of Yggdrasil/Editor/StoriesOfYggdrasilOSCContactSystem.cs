@@ -31,10 +31,10 @@ namespace StoriesOfYggdrasil.OSC
     public sealed class StoriesOfYggdrasilOSCContactSystem : EditorWindow
     {
         private const string Version = "0.5.12";
-        private const string BuildNumber = "TB19.3";
-        private const string DistributionVersion = "0.5.12-qol.10";
-        private const string DistributionReleaseTag = "v0.5.12-TB19.3-QoL.10";
-        private const string BuildLabel = "Test Build 19.3 — Extended Combat Authority (SDK Receiver Compatibility)";
+        private const string BuildNumber = "TB19.4";
+        private const string DistributionVersion = "0.5.12-qol.11";
+        private const string DistributionReleaseTag = "v0.5.12-TB19.4-QoL.11";
+        private const string BuildLabel = "Test Build 19.4 — NPC Contact Intent";
         // Opt-in only; deliberately NOT part of InstallAllBridgeHooks().
         private const string MovementLockLayer = "Stories Of Yggdrasil | Movement Lock";
         private const string MovementLockParameter = "SoY_MovementLocked";
@@ -451,6 +451,14 @@ namespace StoriesOfYggdrasil.OSC
         private const string CasterAllyTag = "SoY Caster Ally";
         private const string CasterEnemyTag = "SoY Caster Enemy";
         private const string DamageSourceEnemyParameter = "SoY_DamageSourceEnemy";
+        // NPC mode is source intent, not an NPC identity or combat authorization.
+        private const string NpcModeParameter = "SoY_IsNPC";
+        private const string NpcAttackPrefix = "[SoY Attack NPC] ";
+        private static string NpcHitTag(AttackTier tier) { return "SoY NPC Hit " + tier; }
+        private static string NpcHitParameter(AttackTier tier) { return "SoY_NpcHit" + tier; }
+        private static readonly AttackTier[] NpcTiers = {
+            AttackTier.Weak, AttackTier.Average, AttackTier.Strong, AttackTier.Critical
+        };
         // Protocol 20 separates canonical Stories alignment from legacy/external aliases.
         // Sword / Weapon / Hands must never be allowed to force a friendly Stories sender
         // into Enemy/NPC attribution merely because the same body receiver sees both tags.
@@ -1063,6 +1071,11 @@ namespace StoriesOfYggdrasil.OSC
         {
             new ParameterSpec("SoY_CombatEnabled", AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, true, true),
             new ParameterSpec("SoY_IsEnemy", AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, true, true),
+            new ParameterSpec(NpcModeParameter, AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, false, true),
+            new ParameterSpec(NpcHitParameter(AttackTier.Weak), AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, false, false),
+            new ParameterSpec(NpcHitParameter(AttackTier.Average), AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, false, false),
+            new ParameterSpec(NpcHitParameter(AttackTier.Strong), AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, false, false),
+            new ParameterSpec(NpcHitParameter(AttackTier.Critical), AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, false, false),
             // TB16 tool/protocol markers are local-only and cost no synchronized parameter memory.
             new ParameterSpec(UnityToolPresentParameter, AnimatorControllerParameterType.Bool, VRCExpressionParameters.ValueType.Bool, 0f, false, false),
             new ParameterSpec(UnityToolMajorParameter, AnimatorControllerParameterType.Int, VRCExpressionParameters.ValueType.Int, 0f, false, false),
@@ -3494,6 +3507,8 @@ namespace StoriesOfYggdrasil.OSC
                     else if (string.Equals(parameter, ExternalHitAverageParameter, StringComparison.Ordinal))
                         requiredTags = ExternalAverageContactTags;
 
+                    foreach (var npcTier in NpcTiers)
+                        if (parameter == NpcHitParameter(npcTier)) requiredTags = new[] { NpcHitTag(npcTier) };
                     var missing = requiredTags == null
                         ? Array.Empty<string>()
                         : requiredTags.Except(tags, StringComparer.Ordinal).ToArray();
@@ -3597,6 +3612,8 @@ namespace StoriesOfYggdrasil.OSC
         {
             var set = new HashSet<string>(tags ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
             // A native tier has precedence on an old mixed receiver.
+            foreach (var npcTier in NpcTiers)
+                if (set.Contains(NpcHitTag(npcTier))) { parameter = NpcHitParameter(npcTier); return true; }
             if (set.Contains(TagCritical)) { parameter = "SoY_HitCritical"; return true; }
             if (set.Contains(TagStrong)) { parameter = "SoY_HitStrong"; return true; }
             if (set.Contains(TagAverage)) { parameter = "SoY_HitAverage"; return true; }
@@ -3656,6 +3673,7 @@ namespace StoriesOfYggdrasil.OSC
             if (tags.Any(tag =>
                 tag == TagWeak || tag == TagAverage || tag == TagStrong || tag == TagCritical ||
                 tag == TagBlockable || tag == TagHitBlocked || tag == SpellActiveTag ||
+                NpcTiers.Any(tier => tag == NpcHitTag(tier)) ||
                 tag.StartsWith(SpellBitTagPrefix, StringComparison.Ordinal) ||
                 IsLegacySpellReceiverTag(tag) ||
                 tag == TechnickActiveTag || tag.StartsWith(TechnickBitTagPrefix, StringComparison.Ordinal) ||
@@ -4188,6 +4206,8 @@ namespace StoriesOfYggdrasil.OSC
 
             SetStringMember(receiver, parameter, "parameter", "Parameter");
 
+            foreach (var npcTier in NpcTiers)
+                if (parameter == NpcHitParameter(npcTier)) SetCollisionTags(receiver, new[] { NpcHitTag(npcTier) });
             if (string.Equals(parameter, "SoY_HitWeak", StringComparison.Ordinal))
                 SetCollisionTags(receiver, IncomingWeakContactTags);
             else if (string.Equals(parameter, "SoY_HitAverage", StringComparison.Ordinal))
@@ -6944,9 +6964,11 @@ namespace StoriesOfYggdrasil.OSC
                     {
                         foreach (var config in new [] {
                             new { Param = "SoY_CombatEnabled", Label = "<color=#50D890>Combat Toggle</color>" },
-                            new { Param = "SoY_IsEnemy", Label = "<color=#EF7373>Enemy Mode</color>" }
+                            new { Param = "SoY_IsEnemy", Label = "<color=#EF7373>Enemy Mode</color>" },
+                            new { Param = NpcModeParameter, Label = "<color=#E8BF78>NPC Mode</color>" }
                         })
                         {
+                            if (config.Param == NpcModeParameter && !NpcModeMenuReady()) continue;
                             var valid = expressionParameters != null &&
                                 expressionParameters.parameters != null &&
                                 expressionParameters.parameters.Any(p => p != null &&
@@ -7652,7 +7674,7 @@ namespace StoriesOfYggdrasil.OSC
             EditorGUILayout.Space(6f);
             EditorGUILayout.LabelField("Installed Menu Preview", cardTitleStyle);
             var labels = new List<string>();
-            if (HasExpressionParameter("SoY_CombatEnabled") || HasExpressionParameter("SoY_IsEnemy")) labels.Add("Combat");
+            if (HasExpressionParameter("SoY_CombatEnabled") || HasExpressionParameter("SoY_IsEnemy") || HasExpressionParameter(NpcModeParameter)) labels.Add("Combat");
             if (GetInstalledSpellDefinitions().Length > 0) labels.Add("Spells");
             if (GetInstalledTechnickDefinitions().Length > 0 || GetInstalledItemDefinitions().Length > 0) labels.Add("Actions");
             if (HasInstalledManagedRaycast()) labels.Add("Targeting");
@@ -7838,6 +7860,7 @@ namespace StoriesOfYggdrasil.OSC
 
         private string ClassifyParameter(string name)
         {
+            if (name == NpcModeParameter) return "Session Toggle (default off)";
             if (name == "SoY_CombatEnabled" || name == "SoY_IsEnemy") return "Saved Toggle";
             if (name.EndsWith("Type", StringComparison.Ordinal) || name == "SoY_HPPercent" || name == "SoY_MPPercent" || name == "SoY_CriticalHP" || name == "SoY_KO") return "Networked Animation";
             if (name == "SoY_MistPercent" || name == "SoY_DiablosPercent" || name == "SoY_ArousalPercent" || name == "SoY_LightCorruptionPercent" || name == "SoY_LightCorruptionApplicable" || name == "SoY_DiablosApplicable" || name == "SoY_ArousalApplicable" || name == "SoY_ArousalDischargeReady") return "Resource FX";
@@ -10698,7 +10721,7 @@ namespace StoriesOfYggdrasil.OSC
                 throw new InvalidOperationException("Assign a saved safe FX copy and Expression Parameters before migration.");
             AuditManagedSystems();
             if (!ManagedSchemaCoreIsValid() ||
-                !(HasCurrentCompatibilityMarkerLayer() || HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1) || HasCurrentCompatibilityMarkerLayer(2)))
+                !(HasCurrentCompatibilityMarkerLayer() || HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1) || HasCurrentCompatibilityMarkerLayer(2) || HasCurrentCompatibilityMarkerLayer(3)))
                 throw new InvalidOperationException("Ordinary Protocol 21 schema must validate first. Review the normal managed audit; no TB19 changes made.");
             // Do not invent placement/geometry for an absent ordinary bus.
             var receivers = avatarRoot.GetComponentsInChildren(FindType(ReceiverTypeName), true).Cast<Component>().ToArray();
@@ -10758,6 +10781,12 @@ namespace StoriesOfYggdrasil.OSC
         private void DrawTB19ManagedMigrationControls()
         {
             EditorGUILayout.HelpBox(tb19ManagedAuditSummary, MessageType.Info);
+            EditorGUILayout.HelpBox("NPC Mode: physical hits use isolated tags; spells, Technicks and Items are not NPC-routed yet. The mode never establishes NPC identity. Install on a duplicate avatar; rebuild the Combat menu explicitly.", MessageType.Info);
+            if (GUILayout.Button("Install / Repair NPC Mode Contacts"))
+            {
+                try { MigrateNpcModeContacts(); }
+                catch (Exception error) { EditorUtility.DisplayDialog("NPC Mode — review required", error.Message, "OK"); }
+            }
             if (GUILayout.Button("TB19 — Migrate / Repair Paired Contacts"))
             {
                 try { MigrateOrRepairTB19Managed(); }
@@ -10778,7 +10807,7 @@ namespace StoriesOfYggdrasil.OSC
                 throw new InvalidOperationException("Assign a duplicated avatar with saved safe FX and Expression Parameters first.");
             ValidateTB19AssignedAssets();
             AuditManagedSystems();
-            var previousMarker = HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1) || HasCurrentCompatibilityMarkerLayer(2);
+            var previousMarker = HasCurrentCompatibilityMarkerLayer(0) || HasCurrentCompatibilityMarkerLayer(1) || HasCurrentCompatibilityMarkerLayer(2) || HasCurrentCompatibilityMarkerLayer(3);
             if (!ManagedSchemaCoreIsValid() || (!HasCurrentCompatibilityMarkerLayer() && !previousMarker))
                 throw new InvalidOperationException("Normal Protocol 21 schema is invalid. Review the ordinary marker/managed audit before TB19 publication.");
             var spells = AuditTB19DirectContacts(ActionAnimationKind.Spell);
@@ -11145,6 +11174,7 @@ namespace StoriesOfYggdrasil.OSC
             DrawTagRow(TagExternalSword + " / " + TagExternalWeapon, "SoY_ExternalHitAverage", "External-only Average");
             DrawTagRow(TagStrong, "SoY_HitStrong", "Exact canonical Strong collision tag");
             DrawTagRow(TagCritical, "SoY_HitCritical", "Exact canonical Critical tag; Critical remains unblockable");
+            foreach (var tier in NpcTiers) DrawTagRow(NpcHitTag(tier), NpcHitParameter(tier), "NPC melee intent only — requires independently resolved source identity");
             DrawTagRow(string.Join(" / ", CompatibleBlockContactTags), TagHitBlocked + " + SoY_HitBlocked", "Accepted by active block surfaces as compatible block/parry sender tags");
             DrawTagRow("Burn / Silence", "SoY_DebuffBurn / Silence", "Exact debuff tags; Constant mode held for OSC rising-edge detection");
             DrawTagRow("Freeze / Bind / Bleed", "SoY_DebuffFreeze / Bind / Bleed", "Exact debuff tags; Constant mode held for OSC rising-edge detection");
@@ -11658,7 +11688,7 @@ namespace StoriesOfYggdrasil.OSC
             EndCard();
 
             BeginCard("Stories RP Menu Map");
-            DrawTagRow("Combat", "RP Combat / Enemy Mode", "Core on/off and alignment controls");
+            DrawTagRow("Combat", "RP Combat / Enemy Mode / NPC Mode", "Combat opt-in, alignment, and isolated NPC melee intent (not identity)");
             DrawTagRow("Spells", "School pages", "Stable Spell IDs and momentary spell actions");
             DrawTagRow("Actions", "Technicks / Items", "Non-spell action selectors");
             DrawTagRow("Targeting", "Projectile Fire", "Direct-impact Raycast fire control");
@@ -13299,6 +13329,206 @@ namespace StoriesOfYggdrasil.OSC
             FinishContact(receiver);
         }
 
+        private static bool NpcLocalIdentity(Transform t)
+        {
+            return t != null && t.localPosition == Vector3.zero &&
+                t.localRotation == Quaternion.identity && t.localScale == Vector3.one;
+        }
+
+        private void EnsureNpcAttackBranch(Transform ally, Type senderType, Type receiverType)
+        {
+            if (ally == null || ally.parent == null || senderType == null || receiverType == null)
+                throw new InvalidOperationException("NPC Contact SDK or attack group unavailable.");
+            var parent = ally.parent;
+            var tierLabel = ally.name.Substring("[SoY Attack Ally] ".Length);
+            AttackTier tier;
+            if (!Enum.TryParse(tierLabel, out tier) || !NpcTiers.Contains(tier))
+                throw new InvalidOperationException("Unrecognized attack tier: " + tierLabel);
+            var enemyRows = parent.Cast<Transform>().Where(t => t.name == "[SoY Attack Enemy] " + tierLabel).ToArray();
+            var allyRows = ally.GetComponents(senderType).Cast<Component>().ToArray();
+            if (enemyRows.Length != 1 || allyRows.Length != 1 || !NpcLocalIdentity(ally) || !NpcLocalIdentity(enemyRows[0]))
+                throw new InvalidOperationException("Ambiguous or custom attack group: " + parent.name);
+            var enemy = enemyRows[0];
+            var enemySenders = enemy.GetComponents(senderType).Cast<Component>().ToArray();
+            AttackTier aTier, eTier;
+            if (enemySenders.Length != 1 || !Tb19NativeTier(allyRows[0], out aTier) || !Tb19NativeTier(enemySenders[0], out eTier)
+                || aTier != tier || eTier != tier ||
+                !ReadCollisionTags(allyRows[0]).Contains(CasterAllyTag) || ReadCollisionTags(allyRows[0]).Contains(CasterEnemyTag) ||
+                !ReadCollisionTags(enemySenders[0]).Contains(CasterEnemyTag) || ReadCollisionTags(enemySenders[0]).Contains(CasterAllyTag))
+                throw new InvalidOperationException("Noncanonical attack pair: " + parent.name);
+            // The normal branches must have exact matching geometry, except for their
+            // own identity-transform roots. Custom animation/constraint setups require review.
+            var a = allyRows[0]; var e = enemySenders[0];
+            var ar = ReadMember(a,"rootTransform","RootTransform") as Transform ?? ally;
+            var er = ReadMember(e,"rootTransform","RootTransform") as Transform ?? enemy;
+            if (!((ar == ally && er == enemy) || (ar == er && Tb19WithinAvatar(ar))) ||
+                Tb19GeometryFields().Skip(1).Any(names => !Equals(ReadMember(a,names),ReadMember(e,names))) ||
+                !Equals(ReadMember(a,"localOnly","LocalOnly"),false) || !Equals(ReadMember(e,"localOnly","LocalOnly"),false))
+                throw new InvalidOperationException("Custom attack geometry requires manual review: " + parent.name);
+            var parameter = PvpAttemptParameterForTier(tier);
+            var parentAttempts = parent.GetComponents(receiverType).Cast<Component>().Where(r => ReadStringMember(r,"parameter","Parameter") == parameter).ToArray();
+            if (parentAttempts.Length > 1 || parentAttempts.Any(r => !Tb19AttemptFlagsValid(r,parameter) ||
+                Tb19GeometryFields().Skip(1).Any(names => !Equals(ReadMember(a,names),ReadMember(r,names))) ||
+                (ReadMember(r,"rootTransform","RootTransform") as Transform ?? parent) != (ar == ally ? parent : ar)))
+                throw new InvalidOperationException("Ambiguous legacy PvP attempt receiver: " + parent.name);
+            foreach (var sender in new[] { a, e })
+            {
+                var candidates = Tb19AncestorAttempts(sender.transform,receiverType).Where(r => !parentAttempts.Contains(r)).ToArray();
+                var own = candidates.Where(r => r.transform == sender.transform && Tb19AttemptFlagsValid(r,parameter) && Tb19GeometryEqual(sender,r)).ToArray();
+                if (candidates.Length != own.Length || own.Length > 1)
+                    throw new InvalidOperationException("Custom or duplicate PvP attempt receiver: " + sender.name);
+            }
+            var npcRows = parent.Cast<Transform>().Where(t => t.name == NpcAttackPrefix + tierLabel).ToArray();
+            if (npcRows.Length > 1) throw new InvalidOperationException("Duplicate NPC attack branch: " + parent.name);
+            if (npcRows.Length == 1)
+            {
+                var existing = npcRows[0].GetComponents(senderType).Cast<Component>().ToArray();
+                if (existing.Length != 1 || !NpcLocalIdentity(npcRows[0]) ||
+                    !new HashSet<string>(ReadCollisionTags(existing[0]),StringComparer.Ordinal).SetEquals(NpcAttackTags(tier)) ||
+                    !Equals(ReadMember(existing[0],"localOnly","LocalOnly"),false) ||
+                    (ReadMember(existing[0],"rootTransform","RootTransform") as Transform ?? npcRows[0]) != (ar == ally ? npcRows[0] : ar) ||
+                    Tb19GeometryFields().Skip(1).Any(names => !Equals(ReadMember(a,names),ReadMember(existing[0],names))) ||
+                    npcRows[0].GetComponents(receiverType).Length != 0)
+                    throw new InvalidOperationException("Custom NPC sender requires manual review: " + parent.name);
+            }
+            else
+            {
+                var npcHost = CreateContactChild(parent.gameObject,NpcAttackPrefix + tierLabel,false);
+                UnityEditorInternal.ComponentUtility.CopyComponent(a);
+                UnityEditorInternal.ComponentUtility.PasteComponentAsNew(npcHost);
+                var npcSender = npcHost.GetComponents(senderType).Cast<Component>().Single();
+                // A copied self-root must follow the new branch, not its disabled sibling.
+                SetTransformMember(npcSender,ar == ally ? npcHost.transform : ar,"rootTransform","RootTransform");
+                SetCollisionTags(npcSender,NpcAttackTags(tier));
+                SetBoolMember(npcSender,false,"localOnly","LocalOnly");
+                FinishContact(npcSender);
+                if (!new HashSet<string>(ReadCollisionTags(npcSender),StringComparer.Ordinal).SetEquals(NpcAttackTags(tier)) ||
+                    (ReadMember(npcSender,"rootTransform","RootTransform") as Transform ?? npcHost.transform) != (ar == ally ? npcHost.transform : ar) ||
+                    !Equals(ReadMember(npcSender,"localOnly","LocalOnly"),false))
+                    throw new InvalidOperationException("NPC sender SDK read-back failed.");
+            }
+            foreach (var sender in new[] { a, e })
+                if (!sender.GetComponents(receiverType).Cast<Component>().Any(r => ReadStringMember(r,"parameter","Parameter") == parameter))
+                    Tb19AddAttempt(sender,receiverType,parameter);
+            // A parent-level attempt receiver would remain active in NPC mode.
+            foreach (var old in parentAttempts) Undo.DestroyObjectImmediate(old);
+        }
+
+        private static string[] NpcAttackTags(AttackTier tier)
+        {
+            // NPC melee must never carry a native Player tier or external alias.
+            // Do not copy standalone status/debuff tags: Sam owns NPC damage.
+            return tier == AttackTier.Critical ? new[] { NpcHitTag(tier) } : new[] { NpcHitTag(tier), TagBlockable };
+        }
+
+        private bool NpcModeParametersReady()
+        {
+            if (fxController == null || expressionParameters == null) return false;
+            foreach (var name in NpcTiers.Select(NpcHitParameter).Concat(new[] { NpcModeParameter }))
+            {
+                var fx = fxController.parameters.Where(p => p.name == name).ToArray();
+                var exp = (expressionParameters.parameters ?? Array.Empty<VRCExpressionParameters.Parameter>()).Where(p => p != null && p.name == name).ToArray();
+                if (fx.Length != 1 || exp.Length != 1 || fx[0].type != AnimatorControllerParameterType.Bool || fx[0].defaultBool ||
+                    exp[0].valueType != VRCExpressionParameters.ValueType.Bool || exp[0].defaultValue != 0f ||
+                    exp[0].saved || exp[0].networkSynced != (name == NpcModeParameter)) return false;
+            }
+            return true;
+        }
+
+        private bool NpcModeMenuReady()
+        {
+            if (!NpcModeParametersReady() || avatarRoot == null || !ContactTypesAvailable()) return false;
+            var senderType = FindType(SenderTypeName);
+            var receiverType = FindType(ReceiverTypeName);
+            var native = avatarRoot.GetComponentsInChildren(senderType, true).Cast<Component>().Where(c => {
+                AttackTier tier; return Tb19NativeTier(c, out tier);
+            }).ToArray();
+            var groups = native.Select(c => c.transform.parent).Distinct().ToArray();
+            if (native.Length != groups.Length * 2) return false;
+            foreach (var parent in groups)
+            {
+                if (parent == null || parent.GetComponents(receiverType).Cast<Component>().Any(r =>
+                    Tb19AttemptParameters.Contains(ReadStringMember(r, "parameter", "Parameter")))) return false;
+                var branches = native.Where(c => c.transform.parent == parent).ToArray();
+                var ally = branches.Where(c => c.name.StartsWith("[SoY Attack Ally] ", StringComparison.Ordinal)).ToArray();
+                if (ally.Length != 1) return false;
+                AttackTier tier;
+                if (!Tb19NativeTier(ally[0], out tier) || branches.Count(c => c.name == "[SoY Attack Enemy] " + tier) != 1) return false;
+                var npc = parent.Cast<Transform>().Where(t => t.name == NpcAttackPrefix + tier).ToArray();
+                if (npc.Length != 1 || npc[0].GetComponents(receiverType).Length != 0) return false;
+                var senders = npc[0].GetComponents(senderType).Cast<Component>().ToArray();
+                if (senders.Length != 1 || !new HashSet<string>(ReadCollisionTags(senders[0]), StringComparer.Ordinal).SetEquals(NpcAttackTags(tier))) return false;
+            }
+            return groups.Length > 0;
+        }
+
+        private void MigrateNpcModeContacts()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || stagedPreview != null ||
+                avatarRoot == null || fxController == null || expressionParameters == null || !ContactTypesAvailable() || !IsSafeFxCopy(fxController))
+                throw new InvalidOperationException("Select a duplicate scene avatar with safe FX and Expression assets outside Play Mode.");
+            ValidateTB19AssignedAssets();
+            var senderType = FindType(SenderTypeName); var receiverType = FindType(ReceiverTypeName);
+            var allies = avatarRoot.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("[SoY Attack Ally] ",StringComparison.Ordinal)).ToArray();
+            var normalSenders = avatarRoot.GetComponentsInChildren(senderType,true).Cast<Component>().Where(c => {
+                AttackTier tier; return Tb19NativeTier(c,out tier);
+            }).ToArray();
+            if (normalSenders.Length != allies.Length * 2 ||
+                normalSenders.Any(c => !c.name.StartsWith("[SoY Attack Ally] ",StringComparison.Ordinal) &&
+                !c.name.StartsWith("[SoY Attack Enemy] ",StringComparison.Ordinal)))
+                throw new InvalidOperationException("Unaligned native attack senders remain. Repair alignment and inspect custom Contacts first.");
+            if (!EditorUtility.DisplayDialog("NPC Mode — explicit migration",
+                "Add isolated NPC melee to " + allies.Length + " aligned attack groups and mirror managed physical hit receivers. NPC identity is still resolved by Desktop/Sam. Other NPC spells/items are not implemented. Existing menu assets are not replaced.", "Install / Repair", "Cancel")) return;
+            BackupTB19Assets("npc_mode");
+            Undo.IncrementCurrentGroup(); var group=Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Install NPC Mode Contacts");
+            Undo.RegisterCompleteObjectUndo(fxController,"NPC Mode FX");
+            Undo.RegisterCompleteObjectUndo(expressionParameters,"NPC Mode parameters");
+            try
+            {
+                AddMissingAnimatorParameters(fxController);
+                AddMissingExpressionParameters(expressionParameters);
+                foreach (var ally in allies) EnsureNpcAttackBranch(ally,senderType,receiverType);
+                if (!NpcModeParametersReady()) throw new InvalidOperationException("NPC parameter schema or synced bit budget is invalid.");
+                foreach (var host in avatarRoot.GetComponentsInChildren<Transform>(true).Where(t => t.name == "Stories Incoming Damage Contacts").ToArray())
+                {
+                    if (host.parent == null || !NpcLocalIdentity(host) ||
+                        host.parent.Cast<Transform>().Count(t => t.name == host.name) != 1)
+                        throw new InvalidOperationException("Custom or ambiguous incoming volume: " + host.name);
+                    var existingNpc = host.parent.Cast<Transform>().Where(t => t.name == "Stories Incoming NPC Damage Contacts").ToArray();
+                    if (existingNpc.Length > 1 || existingNpc.Any(t => !NpcLocalIdentity(t)))
+                        throw new InvalidOperationException("Ambiguous NPC incoming volume.");
+                    var npcHost = CreateContactChild(host.parent.gameObject,"Stories Incoming NPC Damage Contacts",true);
+                    foreach (var tier in NpcTiers)
+                    {
+                        var p="SoY_Hit"+tier;
+                        var rows=host.GetComponents(receiverType).Cast<Component>().Where(r => ReadStringMember(r,"parameter","Parameter")==p).ToArray();
+                        if (rows.Length > 1) throw new InvalidOperationException("Ambiguous native receiver: " + p);
+                        if (rows.Length == 1)
+                        {
+                            var geometry = CaptureContactGeometry(rows[0]);
+                            if (geometry.RootTransform == host) geometry.RootTransform = npcHost.transform;
+                            ConfigureIncomingReceiverPreservingGeometry(npcHost,new ReceiverMapping(NpcHitTag(tier),NpcHitParameter(tier)),geometry);
+                        }
+                    }
+                }
+                RebuildSpellAlignmentLayer();
+                AuditManagedSystems();
+                RebuildUnityToolMarkerLayer(ManagedSchemaCoreIsValid());
+                if (!InspectAnimatorControllerIntegrity(fxController).IsValid) throw new InvalidOperationException("NPC alignment Animator integrity check failed.");
+                EditorUtility.SetDirty(fxController); EditorUtility.SetDirty(expressionParameters);
+                AssetDatabase.SaveAssets(); Undo.CollapseUndoOperations(group);
+                Log("NPC Mode melee migration complete. In the menu editor, rebuild Combat or explicitly add a toggle for " + NpcModeParameter + ".");
+            }
+            catch
+            {
+                Undo.RevertAllDownToGroup(group);
+                EditorUtility.SetDirty(fxController); EditorUtility.SetDirty(expressionParameters);
+                AssetDatabase.SaveAssets();
+                throw;
+            }
+        }
+
         private void CreateAttackSenders()
         {
             var tags = GetAttackTags(attackTier).ToList();
@@ -13322,24 +13552,22 @@ namespace StoriesOfYggdrasil.OSC
                 ConfigureAlignedDamageSender(enemyHost, tags, CasterEnemyTag,
                     attackShape, attackRadius, attackHeight, attackBoxSize, attackPosition, attackRotation);
 
-                // Protocol 21: local attacker-side proof that this exact attack volume
-                // touched another humanoid avatar. Built-in body tags are generated by
-                // VRChat for humanoid avatars, so this does not depend on the target
-                // having the Stories tool installed. The receiver is local-only and
-                // never identifies the target; Sam.py pairs it with the target's
-                // authenticated hit receipt.
-                ConfigurePvpAttemptReceiver(
-                    host,
-                    attackTier,
-                    attackShape,
-                    attackRadius,
-                    attackHeight,
-                    attackBoxSize,
-                    attackPosition,
-                    attackRotation);
-
+                // Player attempts live on the two ordinary sender branches, never on the
+                // parent or NPC branch. Migrate exact legacy parent receivers if present.
+                Undo.IncrementCurrentGroup();
+                var npcUndo = Undo.GetCurrentGroup();
+                try
+                {
+                    EnsureNpcAttackBranch(allyHost.transform, FindType(SenderTypeName), FindType(ReceiverTypeName));
+                    Undo.CollapseUndoOperations(npcUndo);
+                }
+                catch
+                {
+                    Undo.RevertAllDownToGroup(npcUndo);
+                    throw;
+                }
                 Selection.activeGameObject = host;
-                Log("Attack sender ready on '" + host.name + "' with Ally/Enemy alignment and tags: " + string.Join(", ", tags));
+                Log("Attack sender ready on '" + host.name + "' with Ally/Enemy/NPC alignment and tags: " + string.Join(", ", tags));
             }
             RebuildSpellAlignmentLayer();
         }
@@ -14226,7 +14454,7 @@ namespace StoriesOfYggdrasil.OSC
                 ConfigureAlignedDamageSender(enemyHost, tags, CasterEnemyTag,
                     debuffShape, debuffRadius, debuffHeight, debuffBoxSize, debuffPosition, debuffRotation);
                 Selection.activeGameObject = host;
-                Log("Debuff sender ready on '" + host.name + "' with Ally/Enemy alignment and tags: " + label);
+                Log("Debuff sender ready on '" + host.name + "' with Ally/Enemy/NPC alignment and tags: " + label);
             }
             RebuildSpellAlignmentLayer();
         }
@@ -14251,6 +14479,7 @@ namespace StoriesOfYggdrasil.OSC
                 damageMappings.Add(new ReceiverMapping(ExternalAverageContactTags, ExternalHitAverageParameter));
                 damageMappings.Add(new ReceiverMapping(TagStrong, "SoY_HitStrong"));
                 damageMappings.Add(new ReceiverMapping(TagCritical, "SoY_HitCritical"));
+
             }
             if (incomingDebuffs)
             {
@@ -14299,6 +14528,12 @@ namespace StoriesOfYggdrasil.OSC
                     var damageHost = CreateContactChild(target, "Stories Incoming Damage Contacts", true);
                     foreach (var mapping in damageMappings)
                         ConfigureIncomingReceiver(damageHost, mapping);
+                    if (incomingHits)
+                    {
+                        var npcDamageHost = CreateContactChild(target, "Stories Incoming NPC Damage Contacts", true);
+                        foreach (var npcTier in NpcTiers)
+                            ConfigureIncomingReceiver(npcDamageHost, new ReceiverMapping(NpcHitTag(npcTier), NpcHitParameter(npcTier)));
+                    }
                     lastHost = damageHost;
                 }
 
@@ -15409,66 +15644,86 @@ namespace StoriesOfYggdrasil.OSC
                 Log("Action alignment layer was not rebuilt because the avatar root or safe FX copy is missing.");
                 return;
             }
-
-            var allyHosts = avatarRoot.GetComponentsInChildren<Transform>(true)
-                .Where(transform =>
-                    transform.name.StartsWith("[SoY Spell Ally]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Technick Ally]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Item Ally]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Attack Ally]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Debuff Ally]", StringComparison.Ordinal))
-                .Select(transform => transform.gameObject)
-                .Distinct()
-                .ToList();
-            var enemyHosts = avatarRoot.GetComponentsInChildren<Transform>(true)
-                .Where(transform =>
-                    transform.name.StartsWith("[SoY Spell Enemy]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Technick Enemy]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Item Enemy]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Attack Enemy]", StringComparison.Ordinal) ||
-                    transform.name.StartsWith("[SoY Debuff Enemy]", StringComparison.Ordinal))
-                .Select(transform => transform.gameObject)
-                .Distinct()
-                .ToList();
-            if (allyHosts.Count == 0 && enemyHosts.Count == 0)
-                return;
-
-            var avatarName = MakeSafeAssetName(avatarRoot.name);
-            var animationFolder = AvatarGeneratedFolder(avatarName, "Animations/System");
+            var transforms = avatarRoot.GetComponentsInChildren<Transform>(true);
+            var kinds = new[] { "Spell", "Technick", "Item", "Attack", "Debuff" };
+            var allyHosts = transforms.Where(t => kinds.Any(k => t.name.StartsWith("[SoY " + k + " Ally]", StringComparison.Ordinal))).Select(t => t.gameObject).Distinct().ToList();
+            var enemyHosts = transforms.Where(t => kinds.Any(k => t.name.StartsWith("[SoY " + k + " Enemy]", StringComparison.Ordinal))).Select(t => t.gameObject).Distinct().ToList();
+            var npcHosts = transforms.Where(t => t.name.StartsWith(NpcAttackPrefix, StringComparison.Ordinal)).Select(t => t.gameObject).Distinct().ToList();
+            if (allyHosts.Count + enemyHosts.Count + npcHosts.Count == 0) return;
+            var supportsNpc = NpcModeParametersReady();
+            var animationFolder = AvatarGeneratedFolder(MakeSafeAssetName(avatarRoot.name), "Animations/System");
             EnsureAssetFolder(animationFolder);
-            var allyClip = CreateOrReplaceAlignmentClip(
-                animationFolder + "/SoY_Action_Ally.anim", allyHosts, enemyHosts, false);
-            var enemyClip = CreateOrReplaceAlignmentClip(
-                animationFolder + "/SoY_Action_Enemy.anim", allyHosts, enemyHosts, true);
-            var koClip = CreateOrReplaceActiveClip(
-                animationFolder + "/SoY_Action_KO_Lock.anim", allyHosts.Concat(enemyHosts), false, 1f / 60f);
-
+            var allHosts = allyHosts.Concat(enemyHosts).Concat(npcHosts).Distinct().ToArray();
+            // Every state owns every sender branch, including the OFF state; no residual
+            // player sender can survive an NPC transition.
+            var allyClip = CreateNpcAlignmentClip(animationFolder + "/SoY_Action_Ally.anim", allHosts, allyHosts);
+            var enemyClip = CreateNpcAlignmentClip(animationFolder + "/SoY_Action_Enemy.anim", allHosts, enemyHosts);
+            var koClip = CreateNpcAlignmentClip(animationFolder + "/SoY_Action_KO_Lock.anim", allHosts, Array.Empty<GameObject>());
             RemoveLayerByName(fxController, SpellAlignmentLayer);
             var layer = CreateHookLayer(fxController, SpellAlignmentLayer);
             var ally = AddHookState(layer.stateMachine, "Ally Caster", new Vector3(220f, 120f));
             var enemy = AddHookState(layer.stateMachine, "Enemy Caster", new Vector3(520f, 120f));
             var koLocked = AddHookState(layer.stateMachine, "KO — Outgoing Contacts Disabled", new Vector3(370f, 300f));
-            ally.motion = allyClip;
-            enemy.motion = enemyClip;
-            koLocked.motion = koClip;
+            ally.motion = allyClip; enemy.motion = enemyClip; koLocked.motion = koClip;
             layer.stateMachine.defaultState = ally;
-            AddBoolTransition(ally, enemy, "SoY_IsEnemy", true);
-            AddBoolTransition(enemy, ally, "SoY_IsEnemy", false);
-            AddBoolTransition(ally, koLocked, "SoY_KO", true);
-            AddBoolTransition(enemy, koLocked, "SoY_KO", true);
-
-            var reviveToAlly = koLocked.AddTransition(ally);
-            reviveToAlly.hasExitTime = false; reviveToAlly.duration = 0f;
-            reviveToAlly.AddCondition(AnimatorConditionMode.IfNot, 0f, "SoY_KO");
-            reviveToAlly.AddCondition(AnimatorConditionMode.IfNot, 0f, "SoY_IsEnemy");
-            var reviveToEnemy = koLocked.AddTransition(enemy);
-            reviveToEnemy.hasExitTime = false; reviveToEnemy.duration = 0f;
-            reviveToEnemy.AddCondition(AnimatorConditionMode.IfNot, 0f, "SoY_KO");
-            reviveToEnemy.AddCondition(AnimatorConditionMode.If, 0f, "SoY_IsEnemy");
+            if (supportsNpc)
+            {
+                var npc = AddHookState(layer.stateMachine, "NPC Melee Only", new Vector3(220f, 480f));
+                var npcOff = AddHookState(layer.stateMachine, "NPC Combat Off", new Vector3(520f, 480f));
+                npc.motion = CreateNpcAlignmentClip(animationFolder + "/SoY_Action_NPC.anim", allHosts, npcHosts);
+                npcOff.motion = koClip;
+                var states = new[] { ally, enemy, koLocked, npc, npcOff };
+                foreach (var from in states)
+                {
+                    if (from != koLocked) AddNpcAlignmentTransition(from, koLocked, true, null, null, null);
+                    if (from != ally) AddNpcAlignmentTransition(from, ally, false, false, false, null);
+                    if (from != enemy) AddNpcAlignmentTransition(from, enemy, false, false, true, null);
+                    if (from != npc) AddNpcAlignmentTransition(from, npc, false, true, null, true);
+                    if (from != npcOff) AddNpcAlignmentTransition(from, npcOff, false, true, null, false);
+                }
+            }
+            else
+            {
+                // Old FX without NPC Mode retains the original two alignment states.
+                AddBoolTransition(ally, enemy, "SoY_IsEnemy", true);
+                AddBoolTransition(enemy, ally, "SoY_IsEnemy", false);
+                AddBoolTransition(ally, koLocked, "SoY_KO", true);
+                AddBoolTransition(enemy, koLocked, "SoY_KO", true);
+                AddNpcAlignmentTransition(koLocked, ally, false, null, false, null);
+                AddNpcAlignmentTransition(koLocked, enemy, false, null, true, null);
+            }
             fxController.AddLayer(layer);
             EditorUtility.SetDirty(fxController);
             AssetDatabase.SaveAssets();
-            Log("Rebuilt action alignment + KO lock layer for " + allyHosts.Count + " Ally/Enemy sender object(s).");
+            Log("Rebuilt alignment / NPC intent / KO lock for " + allHosts.Length + " sender objects.");
+        }
+
+        private static void AddNpcAlignmentTransition(AnimatorState from, AnimatorState to, bool ko, bool? npc, bool? enemy, bool? combat)
+        {
+            var transition = from.AddTransition(to);
+            transition.hasExitTime = false; transition.duration = 0f;
+            transition.AddCondition(ko ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0f, "SoY_KO");
+            if (npc.HasValue) transition.AddCondition(npc.Value ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0f, NpcModeParameter);
+            if (enemy.HasValue) transition.AddCondition(enemy.Value ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0f, "SoY_IsEnemy");
+            if (combat.HasValue) transition.AddCondition(combat.Value ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0f, "SoY_CombatEnabled");
+        }
+
+        private AnimationClip CreateNpcAlignmentClip(string path, IEnumerable<GameObject> all, IEnumerable<GameObject> enabled)
+        {
+            var clip = LoadOrCreateClip(path);
+            Undo.RecordObject(clip, "NPC alignment motion");
+            clip.ClearCurves();
+            var allowed = new HashSet<GameObject>(enabled);
+            foreach (var host in all)
+            {
+                var relative = GetRelativePath(avatarRoot.transform, host.transform);
+                if (relative == null) throw new InvalidOperationException("NPC alignment host is outside the avatar.");
+                var binding = EditorCurveBinding.FloatCurve(relative, typeof(GameObject), "m_IsActive");
+                var v = allowed.Contains(host) ? 1f : 0f;
+                AnimationUtility.SetEditorCurve(clip, binding, new AnimationCurve(new Keyframe(0f, v), new Keyframe(1f / 60f, v)));
+            }
+            EditorUtility.SetDirty(clip);
+            return clip;
         }
 
         private AnimationClip CreateOrReplaceWorldDropClip(
@@ -16728,6 +16983,8 @@ namespace StoriesOfYggdrasil.OSC
                 combatMenu.controls.Add(CreateToggleControl("RP Combat", "SoY_CombatEnabled"));
             if (HasExpressionParameter("SoY_IsEnemy"))
                 combatMenu.controls.Add(CreateToggleControl("Enemy Mode", "SoY_IsEnemy"));
+            if (NpcModeMenuReady())
+                combatMenu.controls.Add(CreateToggleControl("NPC Mode", NpcModeParameter));
             EditorUtility.SetDirty(combatMenu);
 
             Undo.RecordObject(targetingMenu, "Build Stories Targeting Menu");
