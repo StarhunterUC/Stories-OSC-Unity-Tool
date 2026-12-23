@@ -113,6 +113,24 @@
           "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.11.zip",
           "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/blob/vcc-packages/notes/0.5.12-qol.11.md",
           "zipSHA256": "92d8c1f139e3d73ca7fbe8f7bbec1a0f3c7941966ef1b02c5d88532db0c10055"
+        },
+        "0.5.12-qol.12": {
+          "name": "com.storiesofyggdrasil.osc",
+          "displayName": "Stories of Yggdrasil OSC Tool",
+          "version": "0.5.12-qol.12",
+          "unity": "2022.3",
+          "description": "Experimental TB19.4 NPC Mode Combat menu retrofit; physical VRChat tests pending.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "email": "19701472+StarhunterUC@users.noreply.github.com",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.5.12-qol.12.zip",
+          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/blob/vcc-packages/notes/0.5.12-qol.12.md",
+          "zipSHA256": "71884c3069d785b50d99d51c35469e48098e0a326676e25a88067c91622e7338"
         }
       }
     }
