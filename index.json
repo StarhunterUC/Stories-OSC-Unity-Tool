@@ -149,6 +149,24 @@
           "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.6.0-rc.1.zip",
           "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/blob/vcc-packages/notes/0.6.0-rc.1.md",
           "zipSHA256": "a0f52e778dea7199c5a260ffdd682c049f124796fa7c395e702c0920d571a11b"
+        },
+        "0.6.0-rc.2": {
+          "name": "com.storiesofyggdrasil.osc",
+          "displayName": "Stories of Yggdrasil OSC Tool",
+          "version": "0.6.0-rc.2",
+          "unity": "2022.3",
+          "description": "Avatar setup, managed repair, recovery and GitHub Community Prefabs for Stories of Yggdrasil.",
+          "author": {
+            "name": "Stories of Yggdrasil",
+            "email": "19701472+StarhunterUC@users.noreply.github.com",
+            "url": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool"
+          },
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.10.3 <4.0.0"
+          },
+          "url": "https://raw.githubusercontent.com/StarhunterUC/Stories-OSC-Unity-Tool/vcc-packages/packages/com.storiesofyggdrasil.osc-0.6.0-rc.2.zip",
+          "changelogUrl": "https://github.com/StarhunterUC/Stories-OSC-Unity-Tool/blob/vcc-packages/notes/0.6.0-rc.2.md",
+          "zipSHA256": "9f341d622172e48083f17461f9204b0fdc97f7aa73dfdbe9d45e1d08163d45f4"
         }
       }
     }
