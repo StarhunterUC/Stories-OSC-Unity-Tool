@@ -1,4 +1,23 @@
 {
   "schema": 1,
-  "packs": []
+  "packs": [
+    {
+      "title": "HP Bar System",
+      "creator": "Malavee",
+      "category": "HUD",
+      "version": "0.0.2",
+      "credit": "Created by Malavee.",
+      "requiredPackages": "nadena.dev.modular-avatar,com.vrcfury.vrcfury",
+      "description": "Public chest and personal head HP displays driven by SoY_HPPercent. Use Configure Automatically or follow the guide. Check lilToon materials before use.",
+      "id": "83b714ec98d04890acbd2f3af53d2564",
+      "distributionTerms": "Distributed through Stories of Yggdrasil Community Prefabs with credit to Malavee. No additional licensing terms supplied.",
+      "permissionReference": "SoY catalog owner approval for Malavee HP Bar System 0.0.2",
+      "publicApproval": true,
+      "deprecated": false,
+      "guideText": "HP BAR SYSTEM  |  0.0.2\nCreated by Malavee\nStories of Yggdrasil • Community Prefabs\n\nBefore importing\nUse an avatar project with the VRChat Avatars SDK, Modular Avatar, VRCFury and the Stories of Yggdrasil OSC tool. The supplied materials contain lilToon settings. Verify shader compatibility before building. Configure the SoY Vital State layer and parameters first.\n\nAutomatic setup • SoY OSC Tool 0.6.0-rc.4\nLoad your avatar with a dedicated safe FX copy and the standard SoY Health Resource FX layer. In Community Prefabs → Installed, select Configure Automatically. Review the four motion changes and any unresolved asset warnings before accepting. This adds or reuses the linked prefab and sets the Chest and Head proxies. Continue with placement in step 3, verify step 4 and test step 5. For manual setup, start at step 1.\n\n1  Place the prefab\nImport the original Unity package. In Assets → !Malavee → Health Bar System → 0Prefab&Demo drag HealthBar System directly onto the avatar root. Keep its name and hierarchy intact so the animation paths resolve.\n\n2  Verify Modular Avatar Bone Proxy targets\nUnder HealthBar System, check ChestPoint → Chest and HeadPoint → Head. The prefab uses Armature paths that can differ on your avatar. If needed, drag the correct armature bones into Target. Use attachment mode “As child; at root”.\n\n3  Position the bars\nAdjust only the Transforms of these two A1 objects, relative to HealthBar System.\nPublic     HPdisplay → HPPosSet → HP-CHEST A1\nPersonal   HPdisplayLocal → Size → HP-HEAD A1\n\n4  Connect the FX animations\nOpen the avatar descriptor’s Playable Layers → FX controller. In Stories Of Yggdrasil | OSC Vital State, assign HPvalue KO to the KO state's Motion. Open Health Blend → SOY Health Gauge Blend Tree. Use SoY_HPPercent as the blend parameter. The clips are in Health Bar System → Animation.\n\n0.149   HPvalue Critical\n0.5     HPvalue Half Health\n1       HPvalue Full Health\n\n5  Verify before publishing\nSave the project. Check both displays, toggles, bone tracking, KO and the three blend values. Resolve missing references or pink materials before upload. Recheck the motions after rebuilding generated FX layers. When ready, use VRChat SDK → Builder → Build & Publish.\n",
+      "changelog": "First Community Prefabs release. Automatic setup requires SoY RC.4 or later. Verify the prefab controller, cube material, local alpha mask and shaders in your project.",
+      "bytes": 588719,
+      "sha256": "1f1319047491aadd0f9abc43704dc57af05c716faf55c7b4f965e6e81378c4d8"
+    }
+  ]
 }
